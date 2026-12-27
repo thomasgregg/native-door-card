@@ -1,35 +1,42 @@
-# Entrance Card
+# Native Entrance Card
 
-See whether your door is open, closed, locked or unlocked in one Home Assistant dashboard card.
+A custom Home Assistant dashboard card for your front door. The door moves when the contact sensor changes. If you have a smart lock, a separate badge shows whether it’s locked. Unlocking alone leaves the illustration closed.
 
-The door follows the contact sensor. The badge follows the lock. When you tap to open the door, the illustration waits for the sensor to report that the door has actually opened.
-
-[Deutsche Anleitung](README.de.md) · [Example configuration](examples/front-door.yaml)
+[Deutsche Anleitung](README.de.md) · [Sensor only](examples/contact.yaml) · [Open with lock](examples/lock.yaml) · [Open with button](examples/front-door.yaml)
 
 ## Set up your door
 
-Add **Entrance Card** in the dashboard editor and choose your entities. No YAML is required.
+Add **Native Entrance Card** in the visual editor. The only required field is **Door contact**. Choose a binary sensor that reports `on` when open and `off` when closed.
 
-| Field | What to select |
+| What you want | What to select |
 | --- | --- |
-| Door contact | A binary sensor that reports `on` when the door is open and `off` when it is closed |
-| Lock | The lock that reports the bolt position and provides Home Assistant’s lock controls |
-| Unlatch button | Optional. Choose the button that opens this door. The card never selects one automatically. |
+| See the door open and close | Choose the contact alone. Tap the door for sensor details. |
+| See and control the lock | Add a **Lock**. Tap its badge to open Home Assistant’s lock controls. |
+| Open directly with the lock | Under **Interactions → Tap a closed door**, choose **Open door with lock** (`tap: lock.open`). This option appears for locks that support opening without a code prompt. |
+| Open with a separate button | Add the **Unlatch button** and choose **Open door with button** (`tap: open`). |
 
-For a status display, leave the button empty and choose **Door contact details** under **Interactions → Tap a closed door**. To open the door from the card, select the unlatch button and choose **Open door**. Check the target before using it.
+A lock that advertises a code prompt uses Home Assistant’s lock controls for code entry. The card never stores a PIN. It never substitutes `lock.unlock` for `lock.open` or retries with a different opener.
+
+Existing `custom:entrance-card` configurations keep their resource name and button behaviour. With a lock and button configured in YAML, omitting `tap` retains the button action. Without a button, the default is contact details. Select the lock action explicitly to enable direct opening.
+
+## Match your door
+
+Under **Appearance**, choose the door and frame color from Home Assistant’s palette or enter a hex color. Choose the handle side as viewed on screen. The hinges move to the opposite side. Select **Toward you** or **Away from you** for the opening direction. The angle is illustrative. The sensor reports open or closed.
+
+The defaults are anthracite, handle on the right, opening toward you. For YAML, use `color: anthracite`, `handle: right` and `swing: toward`. The [lock example](examples/lock.yaml) shows the alternatives.
 
 ## Using the card
 
-By default, tapping a closed door asks for confirmation before pressing the configured button. If you turn off confirmation, one tap can open the door. Tapping an open door or holding the door shows the contact details. Tap the badge to open Home Assistant’s lock controls.
+Opening asks for confirmation by default. **Turning confirmation off allows a single tap to open the door.** Changing the opener in the editor restores confirmation. Tapping an open door or holding the door shows the contact details by default.
 
-If the contact reports an open door while the lock reports locked, the badge shows a warning after three seconds. If the connection drops, the card blocks actions and discards any pending confirmation.
+If the contact reports an open door while the lock reports locked, the badge shows a warning after three seconds. If the connection drops, the card blocks actions and discards pending confirmations. Opening requires a closed contact, a stable lock state and an available opener. Cards using the same lock or button in one browser connection share a five-second cooldown after the command succeeds.
 
-The visual editor lets you change all four gestures. The card supports light and dark themes, reduced motion, English and German.
+The card supports light and dark themes, reduced motion, English and German.
 
 ## Manual installation
 
 1. Copy [entrance-card.js](entrance-card.js) to `/config/www/entrance-card.js`.
-2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.6` as a JavaScript module. If you already have this card installed, update the existing resource.
+2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.7` as a JavaScript module. If you already have this card installed, update the existing resource.
 3. Reload your dashboard.
 
 The file includes both the card and the editor. It needs no additional custom cards or external services.

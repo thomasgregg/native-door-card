@@ -1,18 +1,26 @@
 /**
- * Entrance Card · 0.1.0-beta.6
+ * Native Entrance Card · 0.1.0-beta.7
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
  */
 const TAG = "entrance-card";
 const EDITOR = TAG + "-editor";
 const DEFAULTS = {
-  tap: "open", confirm: true,
+  confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
   open_action: { action: "more-info" },
 };
 const DOMAINS = { contact: "binary_sensor", lock: "lock", button: "button" };
 const INFO_ACTIONS = ["more-info", "navigate", "none"];
-const OPTIONS = ["open", "contact", "lock", "none"];
+const OPTIONS = ["open", "lock.open", "contact", "lock", "none"];
+// Home Assistant LockEntityFeature.OPEN. Unlocking alone never releases the latch.
+const supportsOpen = obj => !!(obj?.attributes?.supported_features & 1);
+const opensDoor = tap => tap === "open" || tap === "lock.open";
+const defaultTap = cfg => cfg.lock && cfg.button ? "open" : "contact";
+function tapFor(cfg) {
+  if (!cfg.lock && (opensDoor(cfg.tap) || cfg.tap === "lock")) return "contact";
+  return cfg.tap ?? defaultTap(cfg);
+}
 
 const en = {
   contact: "Door contact", lock: "Lock", button: "Unlatch button",
@@ -22,11 +30,17 @@ const en = {
   title: "Front door", yes: "Open",
   askLocked: "Do you want to unlock and open the door?",
   askUnlocked: "Do you want to open the door?",
-  failed: "Could not open the door. Check the lock and the unlatch button.",
+  appearance: "Appearance", color: "Door color", anthracite: "Anthracite",
+  handle: "Handle position", right: "Right", left: "Left",
+  swing: "Opening direction", toward: "Toward you", away: "Away from you",
+  "lock.open": "Open door with lock", openButton: "Open door with button",
+  useLock: "Choose Open door with lock under Interactions to use the lock directly.",
+  code: "Use the lock controls to enter a code and open the door.",
+  failed: "Could not open the door. Check the lock and try again.",
   unavailable: "Unavailable", unknown: "Unknown", door: "Door",
-  setup: "Select a door contact and a lock in the editor.",
-  select: "Choose the button that retracts the latch.",
-  noButton: "Select an available unlatch button to open the door.",
+  setup: "Select a door contact in the editor.",
+  select: "Optional. To use a separate button, select it here and choose Open door with button under Interactions.",
+  noButton: "The selected opening action is unavailable.",
   unsafe: "Check the contact and the lock before opening.",
   busy: "Opening requested", warning: "Door open while the lock reports locked",
   changed: "Door state changed or confirmation expired. Check the door and try again.",
@@ -41,11 +55,17 @@ const de = {
   title: "Haustür", yes: "Öffnen",
   askLocked: "Möchtest du die Tür aufschließen und öffnen?",
   askUnlocked: "Möchtest du die Tür öffnen?",
-  failed: "Tür konnte nicht geöffnet werden. Bitte Schloss und Öffnungstaste prüfen.",
+  appearance: "Darstellung", color: "Türfarbe", anthracite: "Anthrazit",
+  handle: "Griffposition", right: "Rechts", left: "Links",
+  swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
+  "lock.open": "Über das Schloss öffnen", openButton: "Über die Taste öffnen",
+  useLock: "Wähle unter „Interaktionen“ die Option „Über das Schloss öffnen“.",
+  code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
+  failed: "Tür konnte nicht geöffnet werden. Bitte das Schloss prüfen.",
   unavailable: "Nicht verfügbar", unknown: "Unbekannt", door: "Tür",
-  setup: "Türkontakt und Schloss im Editor auswählen.",
-  select: "Wähle die Taste, die die Türfalle zurückzieht.",
-  noButton: "Zum Öffnen eine verfügbare Öffnungstaste auswählen.",
+  setup: "Türkontakt im Editor auswählen.",
+  select: "Optional. Wähle hier eine separate Taste und unter „Interaktionen“ die Option „Über die Taste öffnen“.",
+  noButton: "Die gewählte Öffnungsaktion ist nicht verfügbar.",
   unsafe: "Bitte vor dem Öffnen Türkontakt und Schloss prüfen.",
   busy: "Öffnen angefordert", warning: "Tür offen, obwohl das Schloss verriegelt meldet",
   changed: "Zustand geändert oder Bestätigung abgelaufen. Bitte Tür prüfen und erneut versuchen.",
@@ -68,6 +88,13 @@ function validate(config) {
     }
   }
   if (!OPTIONS.includes(config.tap) || typeof config.confirm !== "boolean") throw new Error("Invalid entrance card options");
+  if (!["right", "left"].includes(config.handle) || !["toward", "away"].includes(config.swing)) {
+    throw new Error("Invalid handle position or opening direction");
+  }
+  if (typeof config.color !== "string" ||
+      !/^(?:[a-z]+(?:-[a-z]+)*|#(?:[\da-fA-F]{3}){1,2})$/.test(config.color)) {
+    throw new Error("Use a Home Assistant color or hex code");
+  }
   for (const field of ["hold_action", "badge_action", "open_action"]) {
     if (!INFO_ACTIONS.includes(config[field]?.action)) throw new Error("Invalid " + field);
   }
@@ -93,6 +120,18 @@ class EntranceEditor extends HTMLElement {
               JSON.stringify(value[key]) === JSON.stringify(DEFAULTS[key])) delete config[key];
           else config[key] = value[key];
         }
+        if (!config.lock) {
+          delete config.button;
+          delete config.badge_action;
+        }
+        // A removed button must never silently switch the target to a lock.
+        const tap = value.tap === "open" && !config.button ? "contact" : tapFor(value);
+        // A previous opt-out of confirmation belongs to that specific opener.
+        if (opensDoor(tap) && (tap !== tapFor(this._config) ||
+            config.lock !== this._config.lock || config.contact !== this._config.contact ||
+            (tap === "open" && config.button !== this._config.button))) delete config.confirm;
+        if (tap === defaultTap(config)) delete config.tap;
+        else config.tap = tap;
         this.setConfig(config);
         emit(this, "config-changed", { config });
       });
@@ -101,33 +140,51 @@ class EntranceEditor extends HTMLElement {
     const form = this._form;
     const t = language(this._hass);
     // Let HA's ui_action selector display and reset its own default action.
-    const data = { tap: DEFAULTS.tap, confirm: DEFAULTS.confirm, ...this._config };
+    const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
+      ...this._config, tap: tapFor(this._config) };
+    const lock = data.lock ? this._hass.states?.[data.lock] : undefined;
+    const nativeOpen = supportsOpen(lock) && !lock.attributes.code_format;
     form.hass = this._hass;
-    const key = [t.door, data.tap].join("/");
+    const key = [t.door, data.tap, !!data.lock, !!data.button, nativeOpen,
+      !!lock?.attributes.code_format].join("/");
     if (this._schemaKey !== key) {
       this._schemaKey = key;
       const action = (name, field) => ({
         name, selector: { ui_action: { actions: INFO_ACTIONS, default_action: "more-info" } },
         context: { entity_id: field },
       });
-      const actions = [
-        { name: "tap", required: true, selector: { select: { mode: "dropdown",
-          options: OPTIONS.map(value => ({ value, label: t[value + "Info"] || t[value] })) } } },
-      ];
-      if (data.tap === "open") {
+      const select = (name, values) => ({ name, required: true, selector: { select: {
+        mode: "dropdown", options: values.map(value => ({ value,
+          label: value === "open" ? t.openButton : t[value + "Info"] || t[value] })) } } });
+      const taps = ["contact", "none"];
+      if (data.lock) {
+        taps.splice(1, 0, "lock");
+        if (nativeOpen || data.tap === "lock.open") taps.unshift("lock.open");
+        if (data.button || data.tap === "open") taps.unshift("open");
+      }
+      const actions = [select("tap", taps)];
+      if (opensDoor(data.tap)) {
         actions.push({ name: "confirm", selector: { boolean: {} } });
       }
-      actions.push(action("open_action", "contact"), action("hold_action", "contact"),
-        action("badge_action", "lock"));
+      actions.push(action("open_action", "contact"), action("hold_action", "contact"));
+      if (data.lock) actions.push(action("badge_action", "lock"));
       form.computeLabel = field => t[field.name] || field.name;
-      form.computeHelper = field => field.name === "button" ? t.select : "";
+      form.computeHelper = field => field.name === "lock" ?
+        (nativeOpen ? t.useLock : lock?.attributes.code_format ? t.code : "") :
+        field.name === "button" ? t.select : "";
       form.schema = [
-        ...Object.entries(DOMAINS).map(([name, domain]) => ({
-          name, required: name !== "button" || data.tap === "open",
+        ...Object.entries(DOMAINS).filter(([name]) => name !== "button" || data.lock).map(([name, domain]) => ({
+          name, required: name === "contact",
           selector: { entity: { filter: { domain } } },
         })),
         { type: "expandable", name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
+        { type: "expandable", name: "appearance", icon: "mdi:palette", flatten: true,
+          schema: [
+            { name: "color", selector: { ui_color: { default_color: DEFAULTS.color,
+              extra_options: [{ value: DEFAULTS.color, label: t.anthracite, display_color: "#373f45" }] } } },
+            select("handle", ["left", "right"]), select("swing", ["toward", "away"]),
+          ] },
       ];
     }
     if (this._last !== this._config) { form.data = data; this._last = this._config; }
@@ -167,7 +224,7 @@ const scene = `
       <stop offset=".7" stop-color="#071a28" stop-opacity="0"/>
       <stop offset="1" stop-color="#071a28" stop-opacity=".18"/>
     </linearGradient>
-    <clipPath id="lawn"><path d="M10 160H53V168.22H135V160H190V190H10Z"/></clipPath>
+    <clipPath id="lawn"><path id="lawn-cut" d="M10 160H53V168.22H135V160H190V190H10Z"/></clipPath>
     <clipPath id="opening-clip"><rect x="10" y="10" width="180" height="180" rx="12"/></clipPath>
     <clipPath id="panes"><path transform="${doorInset}" d="M14 10H39V190H14Q10 190 10 186V14Q10 10 14 10Z
       M47 10H153V200H47Z M161 10H186Q190 10 190 14V186Q190 190 186 190H161Z"/></clipPath>
@@ -179,20 +236,26 @@ const scene = `
       ${["sky","warm","cool"].map(id =>
         '<rect x="10" y="10" width="180" height="180" fill="url(#' + id + ')"/>').join("")}
       <path d="M10 190V170${grass}V190Z" fill="url(#grass)" clip-path="url(#lawn)"/>
-      <path d="M53 168.22H135L148 190H53Z" fill="url(#walk)"/>
-      <rect id="shade" transform="${doorInset}" y="10" height="190" fill="url(#recess)"/>
-    </g>
-    <g transform="${doorInset}">
-      <path d="M125 9.6H153V200H150.4V12.6H125Z" fill="var(--edge)"/>
-      <path id="edge" fill="var(--edge)"/>
-      <path id="bolt" stroke="#9aa5b0" stroke-width="2" stroke-linecap="round"/>
-      <path id="face" fill="var(--leaf)" stroke="#22292f" stroke-width="1.3" stroke-linejoin="round"/>
-      <g id="lighting">
-        <path id="reflection" fill="url(#lit)"/>
-        <path id="rim" stroke="var(--rim)" stroke-width=".75"/>
+      <g id="threshold">
+        <path d="M53 168.22H135L148 190H53Z" fill="url(#walk)"/>
+        <rect id="shade" transform="${doorInset}" y="10" height="190" fill="url(#recess)"/>
       </g>
-      <path id="supports" stroke="#a2adb6" stroke-width="4" stroke-linecap="round"/>
-      <path id="grip" stroke="var(--steel)" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <g id="assembly">
+      <g transform="${doorInset}">
+        <path d="M125 9.6H153V200H150.4V12.6H125Z" fill="var(--edge)"/>
+        <path id="soffit" fill="var(--edge)"/>
+        <path id="edge" fill="var(--edge)"/>
+        <path id="bolt" stroke="#9aa5b0" stroke-width="2" stroke-linecap="round"/>
+        <path id="face" fill="var(--leaf)" stroke="var(--seam,#22292f)" stroke-width="1.3" stroke-linejoin="round"/>
+        <g id="lighting">
+          <path id="reflection" fill="url(#lit)"/>
+          <path id="rim" stroke="var(--rim)" stroke-width=".75"/>
+        </g>
+        <path id="supports" stroke="#a2adb6" stroke-width="4" stroke-linecap="round"/>
+        <path id="grip-outline" stroke="var(--grip-outline,none)" stroke-width="7.5" stroke-linecap="round"/>
+        <path id="grip" stroke="var(--steel)" stroke-width="6" stroke-linecap="round"/>
+      </g>
     </g>
   </g>
   <rect class="opening-edge" x="9.5" y="9.5" width="181" height="181" rx="12.5"
@@ -201,25 +264,29 @@ const scene = `
 
 // The projection's horizon sits on the baseline. Even mid-animation the
 // panel and the two sidelights end at the same coordinate, without a sill.
-function positionDoor(parts, fraction) {
-  const angle = fraction * 40 * Math.PI / 180;
+function positionDoor(parts, fraction, swing) {
+  const away = swing === "away";
+  const angle = fraction * (away ? -40 : 40) * Math.PI / 180;
   const c = Math.cos(angle), s = Math.sin(angle);
   const point = (u, y, z = 0) => {
     const scale = 2150 / (2150 - u * s - z * c);
     return [100 + (-53 + u * c - z * s) * scale, 200 + (y - 200) * scale];
   };
   const top = point(106, 10), bottom = point(106, 200);
-  const back = point(106, 200, -6);
+  const back = away ? bottom : point(106, 200, -6);
+  // The far side of the panel disappears behind its face when pushed away.
+  parts.soffit.setAttribute("d", away ? "M47 10H153V" + top[1] + "H47Z" : "");
   parts.shade.setAttribute("x", back[0] - 0.5);
   parts.shade.setAttribute("width", Math.max(0, 153.5 - back[0]));
   parts.face.setAttribute("d", "M47 200V10L" + top + "L" + bottom);
-  parts.edge.setAttribute("d", "M" + top + "L" + point(106,10,-6) + "L" + back + "L" + bottom + "Z");
-  parts.bolt.setAttribute("d", "M" + point(106,92,-3) + "L" + point(106,104,-3));
+  parts.edge.setAttribute("d", away ? "" : "M" + top + "L" + point(106,10,-6) + "L" + back + "L" + bottom + "Z");
+  parts.bolt.setAttribute("d", away || fraction === 0 ? "" : "M" + point(106,92,-3) + "L" + point(106,104,-3));
   parts.lighting.setAttribute("opacity", fraction);
   parts.reflection.setAttribute("d","M47.7 200V10.7L" + point(105,10.7) + "L" + point(105,200) + "Z");
   parts.rim.setAttribute("d", "M" + point(104.7,11) + "L" + point(104.7,200));
   parts.supports.setAttribute("d", [71,129].map(y => "M" + point(89,y) + "L" + point(89,y,5)).join(""));
   parts.grip.setAttribute("d", "M" + point(89,64,5) + "L" + point(89,136,5));
+  parts["grip-outline"].setAttribute("d", parts.grip.getAttribute("d"));
 }
 
 const template = document.createElement("template");
@@ -242,6 +309,12 @@ template.innerHTML = `
     --leaf-light:#515c66; --rim:#63707b; --path-top:#89929c; --path-bottom:#606974;
     --sky-top:#1a2140; --sky-bottom:#2c5490; --warm:#3e59a6; --cool:#0a1733;
     --grass-top:#3f6b45; --grass-bottom:#2b4a31 }
+  .picture.custom-color, .dark .picture.custom-color {
+    --leaf:var(--door-color); --edge:color-mix(in srgb,var(--leaf) 68%,black);
+    --seam:color-mix(in srgb,var(--leaf) 50%,#18202a);
+    --leaf-light:color-mix(in srgb,var(--leaf) 88%,white);
+    --rim:color-mix(in srgb,var(--leaf) 72%,white);
+    --grip-outline:#344250 }
   /* Only an explicit Sections row count gives us a definite height. */
   :host([fixed-rows]), :host([fixed-rows]) ha-card, :host([fixed-rows]) .card-content,
   :host([fixed-rows]) .surface { height:100%; box-sizing:border-box }
@@ -302,9 +375,13 @@ function readState(hass, config) {
   // A stateless button is "unknown" until its first press.
   const button = state(config.button);
   const known = contact === "on" || contact === "off";
-  const canPress = online && contact === "off" && CONFIRMED.has(lock) &&
-    !!config.button && button !== "unavailable";
-  return { contact, lock, lockObj: hass.states?.[config.lock], button, known, online, canPress };
+  const lockObj = config.lock ? hass.states?.[config.lock] : undefined;
+  const native = config.tap === "lock.open";
+  const protectedLock = native && supportsOpen(lockObj) && !!lockObj.attributes.code_format;
+  const available = native ? supportsOpen(lockObj) && !protectedLock :
+    config.tap === "open" && !!config.button && button !== "unavailable";
+  const canPress = online && contact === "off" && CONFIRMED.has(lock) && available;
+  return { contact, lock, lockObj, button: native ? undefined : button, known, online, canPress, protectedLock };
 }
 
 class EntranceCard extends HTMLElement {
@@ -333,7 +410,7 @@ class EntranceCard extends HTMLElement {
     this._button = root.querySelector("ha-icon-button");
     this._button.addEventListener("click", event => {
       event.stopPropagation();
-      if (this._interactive()) this._info("badge_action", "lock");
+      if (this._interactive() && this._config.lock) this._info("badge_action", "lock");
     });
     this._parts.door.addEventListener("action", event => {
       event.stopPropagation();
@@ -363,8 +440,13 @@ class EntranceCard extends HTMLElement {
   setConfig(config) {
     this._pending = undefined;
     this._config = undefined;
+    cancelAnimationFrame(this._animation);
     this._clearWarning();
-    this._config = validate({ ...DEFAULTS, ...config });
+    const cfg = validate({ ...DEFAULTS, ...config, tap: config.tap ?? defaultTap(config) });
+    cfg.tap = tapFor(cfg);
+    this._config = cfg;
+    this._button.parentElement.hidden = !cfg.lock;
+    this._applyAppearance(cfg);
     this._syncRows();
     this._display = undefined;
     this._last = undefined;
@@ -433,11 +515,13 @@ class EntranceCard extends HTMLElement {
     const state = readState(this._hass, cfg);
     if (state.contact === "on") return this._info("open_action", "contact");
     if (cfg.tap === "none") return;
-    if (cfg.tap !== "open") return this._info(null, cfg.tap);
+    if (!opensDoor(cfg.tap)) return this._info(null, cfg.tap);
     if (!state.online) return this._toast(t.offline);
     if (!cfg.contact || !cfg.lock) return this._toast(t.setup);
     if (this._busy()) return this._toast(t.busy);
     if (!state.known || !CONFIRMED.has(state.lock)) return this._toast(t.unsafe);
+    // Let HA own code entry, including configured default codes and validation.
+    if (state.protectedLock) return this._info(null, "lock");
     if (!state.canPress) return this._toast(t.noButton);
     if (!cfg.confirm) return void this._press();
     const at = performance.now();
@@ -454,7 +538,9 @@ class EntranceCard extends HTMLElement {
     emit(this, "hass-action", { config: { entity: cfg.lock, tap_action: action }, action: "tap" });
   }
   _busy() {
-    return !!activePresses.get(this._hass.connection || this)?.has(this._config.button);
+    const pending = activePresses.get(this._hass.connection || this);
+    return !!pending && (pending.has(this._config.lock) ||
+      (this._config.tap === "open" && pending.has(this._config.button)));
   }
   async _press() {
     const cfg = this._config, hass = this._hass, t = language(hass);
@@ -463,18 +549,24 @@ class EntranceCard extends HTMLElement {
     const owner = hass.connection || this;
     let pending = activePresses.get(owner);
     if (!pending) activePresses.set(owner, pending = new Set());
-    pending.add(cfg.button);
+    // Two cards can control one physical door using different services.
+    const targets = cfg.tap === "open" ? [cfg.lock, cfg.button] : [cfg.lock];
+    for (const id of targets) pending.add(id);
     pressChanges.dispatchEvent(new Event("change"));
     let failed = false;
     try {
-      await hass.callService("button", "press", {}, { entity_id: cfg.button });
+      if (cfg.tap === "lock.open") {
+        await hass.callService("lock", "open", {}, { entity_id: cfg.lock });
+      } else {
+        await hass.callService("button", "press", {}, { entity_id: cfg.button });
+      }
     } catch {
       failed = true;
       if (this.isConnected) this._toast(t.failed);
     } finally {
       // Keep the interlock after service acceptance while the physical lock moves.
       const finish = () => {
-        pending.delete(cfg.button);
+        for (const id of targets) pending.delete(id);
         pressChanges.dispatchEvent(new Event("change"));
       };
       if (failed) finish();
@@ -514,7 +606,8 @@ class EntranceCard extends HTMLElement {
     const dark = !!hass.themes?.darkMode;
     const name = s.lockObj?.attributes?.friendly_name || t.door;
     const interactive = this._interactive();
-    const key = [s.contact, s.lock, s.lockObj?.attributes?.icon, s.button, s.online, busy, this._warning, dark, name, hass.language, t.door, interactive].join("|");
+    const key = [s.contact, s.lock, s.lockObj?.attributes?.icon, s.button, s.online, s.canPress,
+      s.protectedLock, busy, this._warning, dark, name, hass.language, t.door, interactive].join("|");
     if (key === this._last) return;
     this._last = key;
     this._card.classList.toggle("dark", dark);
@@ -529,7 +622,8 @@ class EntranceCard extends HTMLElement {
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
       conflict ? "var(--disabled-color)" : lockColor(s.lock));
     const canTap = interactive && (s.contact === "on" ? hasInfoAction(cfg.open_action, cfg.contact) :
-      cfg.tap === "open" ? s.canPress && !busy : cfg.tap !== "none" && !!cfg[cfg.tap]);
+      opensDoor(cfg.tap) ? !busy && (s.canPress ||
+        (s.protectedLock && s.known && CONFIRMED.has(s.lock))) : cfg.tap !== "none" && !!cfg[cfg.tap]);
     const canHold = interactive && hasInfoAction(cfg.hold_action, cfg.contact);
     if (canTap) door.tabIndex = 0;
     else door.removeAttribute("tabindex");
@@ -537,22 +631,39 @@ class EntranceCard extends HTMLElement {
     door.inert = !canTap && !canHold;
     door.querySelector("ha-ripple").disabled = !canTap;
     // A native disabled button fades the status icon even in a read-only preview.
-    this._button.inert = !interactive || !hasInfoAction(cfg.badge_action, cfg.lock);
+    this._button.inert = !cfg.lock || !interactive || !hasInfoAction(cfg.badge_action, cfg.lock);
     this._button.ariaHasPopup = cfg.badge_action.action === "more-info" ? "dialog" : undefined;
     const label = (id, value) => {
       const obj = hass.states?.[id];
       return (obj && s.online && hass.formatEntityState?.(obj)) || t[value] || value;
     };
-    const lockLabel = this._warning ? t.warning : name + " · " + label(cfg.lock, s.lock);
+    const lockLabel = !cfg.lock ? "" : this._warning ? t.warning : name + " · " + label(cfg.lock, s.lock);
     this._button.label = lockLabel;
     this._button.setAttribute("label", lockLabel);
-    const title = !cfg.contact || !cfg.lock ? t.setup : !s.online ? t.offline :
-      [label(cfg.contact, s.contact), lockLabel, busy ? t.busy :
-        cfg.tap === "open" && s.canPress ? t.open : ""].filter(Boolean).join(" · ");
+    const title = !cfg.contact ? t.setup : !s.online ? t.offline :
+      [!cfg.lock && hass.states?.[cfg.contact]?.attributes?.friendly_name,
+        label(cfg.contact, s.contact), lockLabel, busy ? t.busy :
+        s.canPress ? t.open : s.protectedLock ? t.lockInfo : ""].filter(Boolean).join(" · ");
     door.setAttribute("aria-label", title);
     door.setAttribute("aria-busy", String(busy));
     door.title = title;
     this._move(s.known ? Number(s.contact === "on") : undefined);
+  }
+  _applyAppearance(cfg) {
+    const picture = this.shadowRoot.querySelector(".picture");
+    const custom = cfg.color !== DEFAULTS.color;
+    picture.classList.toggle("custom-color", custom);
+    if (custom) {
+      const color = cfg.color.startsWith("#") ? cfg.color :
+        "var(--" + cfg.color + "-color, " + cfg.color + ")";
+      picture.style.setProperty("--door-color", color);
+    } else picture.style.removeProperty("--door-color");
+    // Keep the sky, grass, lock badge and outer frame in HA coordinates.
+    for (const id of ["assembly", "threshold", "lawn-cut"]) {
+      if (cfg.handle === "left") this._parts[id].setAttribute("transform", "translate(200 0) scale(-1 1)");
+      else this._parts[id].removeAttribute("transform");
+    }
+    this._fraction = undefined;
   }
   _move(target) {
     if (target === this._target && this._fraction !== undefined) return;
@@ -562,7 +673,7 @@ class EntranceCard extends HTMLElement {
     if (target === undefined || start === undefined || start === target ||
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       this._fraction = target;
-      positionDoor(this._parts, target || 0);
+      positionDoor(this._parts, target || 0, this._config.swing);
       return;
     }
     const began = performance.now();
@@ -570,7 +681,7 @@ class EntranceCard extends HTMLElement {
       if (!this.isConnected) return;
       const progress = Math.max(0, Math.min(1, (now - began) / 320));
       this._fraction = start + (target - start) * progress * progress * (3 - 2 * progress);
-      positionDoor(this._parts, this._fraction);
+      positionDoor(this._parts, this._fraction, this._config.swing);
       if (progress < 1) this._animation = requestAnimationFrame(tick);
     };
     this._animation = requestAnimationFrame(tick);
@@ -581,6 +692,6 @@ if (!customElements.get(EDITOR)) customElements.define(EDITOR, EntranceEditor);
 if (!customElements.get(TAG)) customElements.define(TAG, EntranceCard);
 window.customCards ??= [];
 if (!window.customCards.some(card => card.type === TAG)) {
-  window.customCards.push({ type: TAG, name: "Entrance Card", preview: true,
-    description: "See the door contact and lock together. Open the door with confirmation." });
+  window.customCards.push({ type: TAG, name: "Native Entrance Card", preview: true,
+    description: "See your door move with its contact sensor. Add a smart lock for status and controls." });
 }

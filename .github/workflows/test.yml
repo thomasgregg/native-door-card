@@ -1,4 +1,4 @@
-name: Test Entrance Card
+name: Test Native Entrance Card
 on: [push, pull_request]
 permissions:
   contents: read

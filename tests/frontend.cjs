@@ -98,5 +98,40 @@ fields[1].dispatchEvent(new w.CustomEvent('value-changed',{detail:{value:'lock.o
 await delay();
 assert.equal(updated.lock,'lock.other');
 console.log("HA field -> ha-form -> config-changed OK");
+// Simulate an independent lock which supports native opening.
+const nativeLock='lock.side';
+hass.states[nativeLock]={entity_id:nativeLock,state:'locked',attributes:{friendly_name:"Seitentür",supported_features:1}};
+editor.setConfig({contact:cfg.contact,lock:nativeLock});await delay(40);
+const section=name=>[...form.shadowRoot.querySelectorAll('ha-form-expandable')].find(x=>x.schema.name===name);
+const field=(panel,index)=>section(panel).shadowRoot.querySelector('ha-form').shadowRoot.querySelectorAll('ha-selector')[index];
+const change=async(el,value)=>{
+  el.dispatchEvent(new w.CustomEvent('value-changed',{detail:{value},bubbles:true,composed:true}));
+  await delay(30);
+};
+assert.equal(form.data.tap,'contact');
+assert.equal(field('appearance',0).label,'Türfarbe');
+await change(field('appearance',0),'blue-grey');
+await change(field('appearance',1),'left');
+await change(field('appearance',2),'away');
+await change(field('interactions',0),'lock.open');
+assert.equal(updated.tap,'lock.open');
+assert.equal(updated.color,'blue-grey');
+assert.equal(updated.handle,'left');
+assert.equal(updated.swing,'away');
+card.setConfig(updated);await delay();
+press('mousedown');press('click');await delay();
+assert.equal(dialogs.at(-1).title,'Seitentür');
+assert.equal(calls.length,1);
+dialogs.at(-1).confirm();await delay();
+assert.deepEqual(JSON.parse(JSON.stringify(calls[1])),['lock','open',{},{entity_id:nativeLock}]);
+await change(form.shadowRoot.querySelectorAll('ha-selector')[1],undefined);
+assert(!updated.lock && !updated.button && !updated.tap);
+assert.equal(form.shadowRoot.querySelectorAll('ha-selector').length,2);
+card.setConfig(updated);await delay();
+assert(badge.parentElement.hidden);
+press('mousedown');press('click');await delay();
+assert.equal(details.at(-1),cfg.contact);
+assert.equal(calls.length,2);
+console.log("HA appearance, native open confirmation, sensor-only details OK");
 w.close()
 })().catch(err=>{console.error(err);process.exit(1)});
