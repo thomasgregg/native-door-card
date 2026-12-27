@@ -114,7 +114,10 @@ const change=async(el,value)=>{
 };
 assert.equal(form.data.tap,'contact');
 assert.equal(field('appearance',0).label,'Türfarbe');
+assert.equal(field('appearance',0).helper,'Standardfarbe Anthrazit (#373f45)');
+assert.equal(field('appearance',0).value,undefined);
 await change(field('appearance',0),'blue-grey');
+assert(!field('appearance',0).helper);
 await change(field('appearance',1),'left');
 await change(field('appearance',2),'away');
 await change(field('interactions',0),'open');

@@ -422,7 +422,7 @@ test("native editor changes options with capability and clears lock-only fields"
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["color","handle","swing"]);
-  assert.equal(section("appearance")[0].selector.ui_color.default_color,"#373f45");
+  assert.equal(section("appearance")[0].selector.ui_color.default_color,undefined);
   assert(!section("appearance")[0].selector.ui_color.extra_options);
   assert(!form.schema.some(s=>s.name==="button"));
   edit({lock:config.lock});assert(!choices().includes("open"));
@@ -600,7 +600,25 @@ test("theme-aware default color is not a custom entry in the HA picker",t=>{
   e.setConfig({...config,color:"anthracite"});f.d.body.append(e);
   const form=e.querySelector("ha-form");
   const picker=()=>form.schema.find(s=>s.name==="appearance").schema[0].selector.ui_color;
-  assert.equal(picker().default_color,"#373f45");assert(!form.data.color);
-  f.hass.themes.darkMode=true;e.hass=f.hass;assert.equal(picker().default_color,"#424b53");
+  const helper=()=>form.computeHelper({name:"color"});
+  assert.equal(picker().default_color,undefined);assert(!form.data.color);
+  assert.equal(helper(),"Standardfarbe Anthrazit (#373f45)");
+  f.hass.themes.darkMode=true;e.hass=f.hass;
+  assert.equal(helper(),"Standardfarbe Anthrazit (#424b53)");
   assert(!picker().extra_options);
+});
+test("editing another field preserves the default, clearing an explicit hex restores it",t=>{
+  const f=fixture(t), e=f.card.constructor.getConfigElement();
+  f.hass.language="en";e.hass=f.hass;e.setConfig(config);f.d.body.append(e);
+  const form=e.querySelector("ha-form");
+  const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
+  const helper=()=>form.computeHelper({name:"color"});
+  let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
+  edit({handle:"left"});assert(!("color" in saved));
+  edit({color:"#373f45"});assert.equal(helper(),"");
+  f.hass.themes.darkMode=true;e.hass=f.hass;
+  assert.equal(form.data.color,"#373f45");assert.equal(helper(),"");
+  edit({color:undefined});assert(!("color" in saved));
+  assert.equal(helper(),"Anthracite by default (#424b53)");
+  assert.equal(saved.handle,"left");
 });
