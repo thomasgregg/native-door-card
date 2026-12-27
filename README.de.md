@@ -5,7 +5,7 @@ Die Karte zeigt eine Haustür mit optionalem Schlosssymbol oben rechts. Die Tür
 ## Installation
 
 1. Kopiere `entrance-card.js` nach `/config/www/entrance-card.js`.
-2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.10` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
+2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.11` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
 3. Lade das Dashboard neu, füge **Native Entrance Card** hinzu und wähle den Türkontakt und bei Bedarf das Schloss im visuellen Editor aus.
 
 Die Datei enthält die Karte und den Editor. Es werden keine weiteren Karten, Build-Werkzeuge oder externen Dienste benötigt. Das [optionale YAML-Beispiel](examples/front-door.yaml) verwendet Platzhalter. Ersetze sie vor der ersten Verwendung durch deine eigenen Entitäten.
@@ -30,7 +30,7 @@ Bestehende Karten behalten den Typ `custom:entrance-card`. Sind Schloss und Tast
 
 Unter **Darstellung** kannst du für Tür und Rahmen eine Farbe aus der HA-Palette oder einen Hexwert wählen. Die Griffposition gilt aus Sicht des Betrachters. Die Scharniere liegen gegenüber. Die Tür öffnet sich wahlweise zu dir hin oder von dir weg.
 
-Wenn du die Farbauswahl löschst, kehrt die Karte zum Standardfarbton des jeweiligen Designs zurück. Ohne Auswahl steht der Hexwert des aktuellen Designs unter dem Farbfeld. Voreingestellt sind Anthrazit (`color: anthracite`), Griff rechts (`handle: right`) und Öffnung zu dir hin (`swing: toward`). Das [Beispiel mit Schloss](examples/lock.yaml) zeigt die Alternativen.
+Wähle **Anthrazit** oder lösche die Farbauswahl, um zur Standardfarbe zurückzukehren. Der Farbton passt sich dem hellen oder dunklen Design an. Voreingestellt sind Anthrazit (`color: anthracite`), Griff rechts (`handle: right`) und Öffnung zu dir hin (`swing: toward`). Das [Beispiel mit Schloss](examples/lock.yaml) zeigt die Alternativen.
 
 ## Über das Schlosssymbol abschließen
 

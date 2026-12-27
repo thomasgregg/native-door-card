@@ -422,8 +422,8 @@ test("native editor changes options with capability and clears lock-only fields"
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["color","handle","swing"]);
-  assert.equal(section("appearance")[0].selector.ui_color.default_color,undefined);
-  assert(!section("appearance")[0].selector.ui_color.extra_options);
+  assert.equal(section("appearance")[0].selector.ui_color.default_color,"anthracite");
+  assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button"));
   edit({lock:config.lock});assert(!choices().includes("open"));
   setFeature(f,1,".+");e.hass=f.hass;assert(!choices().includes("open"));
@@ -445,6 +445,10 @@ test("both swings and handle sides keep their baseline, scene and badge placemen
   for(const handle of ["left","right"])for(const swing of ["away","toward"]){
     f.card.setConfig({...config,handle,swing,color:"#965839"});
     assert.equal(f.find(".picture").style.getPropertyValue("--door-color"),"#965839");
+    // The projected panel always pivots at the jamb opposite the handle.
+    assert.match(f.face(),/^M47 200V10L/);
+    assert.equal(f.find("#assembly").getAttribute("transform"),
+      handle==="left"?"translate(200 0) scale(-1 1)":null);
     const top=Number(f.face().match(/V10L[^,]+,([\d.]+)/)[1]);
     assert(swing==="away"?top>10:top<10);assert.match(f.face(),/,200$/);
     for(const id of ["assembly","lawn-cut","threshold"])assert.equal(f.find("#"+id).hasAttribute("transform"),handle==="left");
@@ -595,17 +599,20 @@ test("editor opts into direct locking, leaves the opener alone, and supports nav
   edit({badge_tap:"lock"});edit({lock:undefined});assert(!cfg.badge_action);
   assert(!fields().some(v=>v.name.startsWith("badge")));
 });
-test("theme-aware default color is not a custom entry in the HA picker",t=>{
+test("HA picker resolves the theme-aware default to a localized swatch without helper text",t=>{
   const f=fixture(t);const e=f.card.constructor.getConfigElement();e.hass=f.hass;
   e.setConfig({...config,color:"anthracite"});f.d.body.append(e);
   const form=e.querySelector("ha-form");
   const picker=()=>form.schema.find(s=>s.name==="appearance").schema[0].selector.ui_color;
   const helper=()=>form.computeHelper({name:"color"});
-  assert.equal(picker().default_color,undefined);assert(!form.data.color);
-  assert.equal(helper(),"Standardfarbe Anthrazit (#373f45)");
+  assert.equal(picker().default_color,"anthracite");assert(!form.data.color);
+  const option=()=>picker().extra_options.find(o=>o.value===picker().default_color);
+  assert.equal(option().label,"Anthrazit");
+  assert.equal(option().display_color,"#373f45");assert.equal(helper(),"");
   f.hass.themes.darkMode=true;e.hass=f.hass;
-  assert.equal(helper(),"Standardfarbe Anthrazit (#424b53)");
-  assert(!picker().extra_options);
+  assert.equal(option().display_color,"#424b53");assert.equal(helper(),"");
+  f.hass.language="en";e.hass=f.hass;
+  assert.equal(option().label,"Anthracite");assert(!form.data.color);
 });
 test("editing another field preserves the default, clearing an explicit hex restores it",t=>{
   const f=fixture(t), e=f.card.constructor.getConfigElement();
@@ -619,6 +626,6 @@ test("editing another field preserves the default, clearing an explicit hex rest
   f.hass.themes.darkMode=true;e.hass=f.hass;
   assert.equal(form.data.color,"#373f45");assert.equal(helper(),"");
   edit({color:undefined});assert(!("color" in saved));
-  assert.equal(helper(),"Anthracite by default (#424b53)");
+  assert.equal(helper(),"");assert(!form.data.color);
   assert.equal(saved.handle,"left");
 });

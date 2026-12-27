@@ -114,7 +114,10 @@ const change=async(el,value)=>{
 };
 assert.equal(form.data.tap,'contact');
 assert.equal(field('appearance',0).label,'Türfarbe');
-assert.equal(field('appearance',0).helper,'Standardfarbe Anthrazit (#373f45)');
+assert(!field('appearance',0).helper);
+const palette=field('appearance',0).selector.ui_color;
+assert.equal(palette.default_color,'anthracite');
+assert.equal(palette.extra_options.find(o=>o.value===palette.default_color).label,'Anthrazit');
 assert.equal(field('appearance',0).value,undefined);
 await change(field('appearance',0),'blue-grey');
 assert(!field('appearance',0).helper);

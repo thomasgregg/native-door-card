@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.1.0-beta.10
+ * Native Entrance Card · 0.1.0-beta.11
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
  */
@@ -42,7 +42,7 @@ const en = {
   title: "Front door", yes: "Open",
   askLocked: "Do you want to unlock and open the door?",
   askUnlocked: "Do you want to open the door?",
-  appearance: "Appearance", color: "Door color", defaultColor: "Anthracite by default",
+  appearance: "Appearance", color: "Door color", anthracite: "Anthracite",
   handle: "Handle position", right: "Right", left: "Left",
   swing: "Opening direction", toward: "Toward you", away: "Away from you",
   code: "Use the lock controls to enter a code and open the door.",
@@ -70,7 +70,7 @@ const de = {
   title: "Haustür", yes: "Öffnen",
   askLocked: "Möchtest du die Tür aufschließen und öffnen?",
   askUnlocked: "Möchtest du die Tür öffnen?",
-  appearance: "Darstellung", color: "Türfarbe", defaultColor: "Standardfarbe Anthrazit",
+  appearance: "Darstellung", color: "Türfarbe", anthracite: "Anthrazit",
   handle: "Griffposition", right: "Rechts", left: "Links",
   swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
@@ -182,7 +182,7 @@ class EntranceEditor extends HTMLElement {
     const unavailable = data.tap === "open" && !offerOpen;
     if (unavailable) data.tap = "";
     form.hass = this._hass;
-    const key = [t.door, data.tap, data.badge_tap, data.lock, !!data.color, defaultColor, !!data.button, nativeOpen,
+    const key = [t.door, data.tap, data.badge_tap, data.lock, defaultColor, !!data.button, nativeOpen,
       !!lock?.attributes.code_format].join("/");
     if (this._schemaKey !== key) {
       this._schemaKey = key;
@@ -214,9 +214,6 @@ class EntranceEditor extends HTMLElement {
       }
       form.computeLabel = field => t[field.name] || field.name;
       form.computeHelper = field => {
-        // HA resolves default_color against palette entries only. Leave an unset
-        // override empty and show the actual theme color in the native helper.
-        if (field.name === "color" && !data.color) return `${t.defaultColor} (${defaultColor})`;
         if (field.name === "badge_tap" && data.badge_tap === "lock") {
           return lock?.attributes.code_format ? t.lockCode : t.lockHelp;
         }
@@ -234,7 +231,10 @@ class EntranceEditor extends HTMLElement {
           flatten: true, schema: actions },
         { type: "expandable", name: "appearance", icon: "mdi:palette", flatten: true,
           schema: [
-            { name: "color", selector: { ui_color: {} } },
+            { name: "color", selector: { ui_color: {
+              default_color: DEFAULTS.color,
+              extra_options: [{ value: DEFAULTS.color, label: t.anthracite, display_color: defaultColor }],
+            } } },
             select("handle", ["left", "right"]), select("swing", ["toward", "away"]),
           ] },
       ];
