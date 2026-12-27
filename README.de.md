@@ -5,7 +5,7 @@ Die Karte zeigt eine Haustür mit optionalem Schlosssymbol oben rechts. Die Tür
 ## Installation
 
 1. Kopiere `entrance-card.js` nach `/config/www/entrance-card.js`.
-2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.8` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
+2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.9` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
 3. Lade das Dashboard neu, füge **Native Entrance Card** hinzu und wähle den Türkontakt und bei Bedarf das Schloss im visuellen Editor aus.
 
 Die Datei enthält die Karte und den Editor. Es werden keine weiteren Karten, Build-Werkzeuge oder externen Dienste benötigt. Das [optionale YAML-Beispiel](examples/front-door.yaml) verwendet Platzhalter. Ersetze sie vor der ersten Verwendung durch deine eigenen Entitäten.
@@ -30,7 +30,20 @@ Bestehende Karten behalten den Typ `custom:entrance-card`. Sind Schloss und Tast
 
 Unter **Darstellung** kannst du für Tür und Rahmen eine Farbe aus der HA-Palette oder einen Hexwert wählen. Die Griffposition gilt aus Sicht des Betrachters. Die Scharniere liegen gegenüber. Die Tür öffnet sich wahlweise zu dir hin oder von dir weg.
 
-Voreingestellt sind Anthrazit (`color: anthracite`), Griff rechts (`handle: right`) und Öffnung zu dir hin (`swing: toward`). Das [Beispiel mit Schloss](examples/lock.yaml) zeigt die Alternativen.
+Wenn du die Farbauswahl löschst, kehrt die Karte zum Standardfarbton des jeweiligen Designs zurück. Die Farbauswahl zeigt den Hexwert. Voreingestellt sind Anthrazit (`color: anthracite`), Griff rechts (`handle: right`) und Öffnung zu dir hin (`swing: toward`). Das [Beispiel mit Schloss](examples/lock.yaml) zeigt die Alternativen.
+
+## Über das Schlosssymbol abschließen
+
+Standardmäßig öffnet ein Tipp die Schlossdetails. Unter **Interaktionen → Schlosssymbol antippen → Tür abschließen** kannst du das direkte Abschließen aktivieren. Halte dann das Symbol für die Schlossdetails gedrückt. Die Bestätigung beim Öffnen bleibt unverändert.
+
+Ein Tipp sendet `lock.lock` nur bei geschlossenem Türkontakt und entriegeltem Schloss. Das Symbol wartet auf die Rückmeldung des Schlosses. Erneutes Tippen entriegelt die Tür nie. Bei Schlössern mit Codeabfrage verwende die Schlossdetails. Beim Abschließen verfallen ausstehende Bestätigungen zum Öffnen in derselben Browserverbindung.
+
+Für YAML ergänze bei einer Karte mit Türkontakt und Schloss den folgenden Eintrag.
+
+```yaml
+badge_action:
+  action: lock
+```
 
 ## Bedienung
 
@@ -67,7 +80,7 @@ Die Karte unterstützt helle und dunkle Themes und reduzierte Bewegung. In Absch
 
 ## Entwicklung
 
-Die JavaScript-Datei ist direkt ausführbar. Der Editor nutzt `ha-form`, die Entitätsselektoren, die HA-Aktionsauswahl und den nativen ausklappbaren Bereich. Die Bestätigung verwendet `hass-action` und einen einmaligen Rückruf über `ll-custom`. Die Karte ruft je nach Auswahl `button.press` oder `lock.open` mit der gewählten Zielentität auf. Für den Dialog und die Gesten verwendet die Karte Schnittstellen des HA-Frontends, die sich mit HA-Versionen ändern können.
+Die JavaScript-Datei ist direkt ausführbar. Der Editor nutzt `ha-form`, die Entitätsselektoren, die HA-Aktionsauswahl und den nativen ausklappbaren Bereich. Die Bestätigung verwendet `hass-action` und einen einmaligen Rückruf über `ll-custom`. Die Karte ruft zum Öffnen `button.press` oder `lock.open` und zum direkten Abschließen `lock.lock` mit der gewählten Zielentität auf. Für den Dialog und die Gesten verwendet die Karte Schnittstellen des HA-Frontends, die sich mit HA-Versionen ändern können.
 
 Mit Node.js 24.15 oder neuer aus der 24er-Reihe im Projektverzeichnis `npm ci` und anschließend `npm test` ausführen. Die Tests simulieren Entitäten und Dienstaufrufe und benötigen keine Zugangsdaten.
 

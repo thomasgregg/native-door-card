@@ -296,7 +296,8 @@ test("HA action defaults restore more-info without changing the open confirmatio
   e.setConfig({...config,confirm:false,hold_action:{action:"none"}});
   d.body.append(e);const form=e.querySelector("ha-form");
   const actions=form.schema[3].schema.filter(field=>field.selector.ui_action);
-  assert.equal(actions.length,3);
+  assert.equal(actions.length,2);
+  assert.equal(form.data.badge_tap,"more-info");
   assert(actions.every(field=>field.selector.ui_action.default_action==="more-info"));
   assert(!("badge_action" in form.data));
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
@@ -421,7 +422,8 @@ test("native editor changes options with capability and clears lock-only fields"
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["color","handle","swing"]);
-  assert.equal(section("appearance")[0].selector.ui_color.default_color,"anthracite");
+  assert.equal(section("appearance")[0].selector.ui_color.default_color,"#373f45");
+  assert(!section("appearance")[0].selector.ui_color.extra_options);
   assert(!form.schema.some(s=>s.name==="button"));
   edit({lock:config.lock});assert(!choices().includes("open"));
   setFeature(f,1,".+");e.hass=f.hass;assert(!choices().includes("open"));
@@ -507,4 +509,98 @@ test("a missing or failing button never causes a second lock command",async t=>{
   f.hass.states[config.button]={state:"unknown"};f.update();
   f.hass.callService=async(...args)=>{f.calls.push(args);throw Error("failed")};
   f.tap();await new Promise(setImmediate);assert.deepEqual(f.calls.map(c=>c[0]),["button"]);
+});
+const directBadge={badge_action:{action:"lock"}};
+test("badge sends a lock-only command and never predicts a locked state",async t=>{
+  const f=fixture(t,directBadge),badge=f.find("ha-icon-button");
+  badge.click();assert.equal(f.calls.length,0);
+  f.update("off","unlocked");assert.match(badge.label,/Tür abschließen/);
+  const closed=f.face();badge.click();badge.click();f.tap();
+  assert.equal(f.actions.length,0);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[["lock","lock",{},{entity_id:config.lock}]]);
+  assert.equal(f.icon(),"mdi:lock-clock");assert.equal(f.face(),closed);
+  assert.doesNotMatch(f.find("#door").title,/Öffnen angefordert/);
+  assert.match(f.find("#badge").style.getPropertyValue("--status"),/disabled/);
+  f.update("off","locked");assert.equal(f.icon(),"locked");
+  await new Promise(setImmediate);f.advance(6000);badge.click();
+  assert.equal(f.calls.length,1);assert.equal(f.actions.length,0);
+});
+test("badge tap refuses open, missing, ambiguous or disconnected states and preview",t=>{
+  const f=fixture(t,directBadge),tap=()=>f.find("ha-icon-button").click();
+  for(const s of ["on","unknown","unavailable"]) {f.update(s,"unlocked");tap();}
+  for(const s of ["locked","jammed","locking","unlocking","opening","open","unknown","unavailable"]){f.update("off",s);tap();}
+  f.update("off","unlocked");f.card.preview=true;tap();f.card.preview=false;
+  f.card.editMode=true;tap();f.card.editMode=false;
+  f.hass.connected=false;f.update();tap();f.hass.connected=true;f.update();
+  delete f.hass.states[config.contact];f.update();tap();
+  f.card.setConfig({...config,...directBadge,contact:undefined});tap();
+  f.card.setConfig({contact:config.contact,...directBadge});tap();
+  assert.equal(f.calls.length,0);assert.equal(f.actions.length,0);
+});
+test("badge hold is exclusively informational even when locking is blocked",t=>{
+  const f=fixture(t,directBadge);
+  for (const [door,lock] of [["off","unlocked"],["on","unlocked"],["off","locked"],["unknown","jammed"]]){
+    f.update(door,lock);f.gesture("hold",f.find("ha-icon-button"));
+  }
+  assert.equal(f.calls.length,0);assert.equal(f.actions.length,4);
+  assert(f.actions.every(a=>a.tap_action.action==="more-info" && a.entity===config.lock));
+  f.card.setConfig({...config,...directBadge,badge_hold_action:{action:"none"}});
+  f.gesture("hold",f.find("ha-icon-button"));assert.equal(f.actions.length,4);
+  assert.throws(()=>f.card.setConfig({...config,...directBadge,badge_hold_action:{action:"lock"}}));
+});
+test("a protected lock opens HA controls for code entry, never calls a raw service",t=>{
+  const f=fixture(t,directBadge);f.update("off","unlocked");setFeature(f,0,"[0-9]+");
+  f.find("ha-icon-button").click();assert.equal(f.calls.length,0);
+  assert.equal(f.actions.length,1);assert.equal(f.actions[0].entity,config.lock);
+  assert.equal(f.actions[0].tap_action.action,"more-info");
+});
+test("shared lock interlock invalidates pending opening confirmations on all copies",async t=>{
+  const f=fixture(t,directBadge);f.update("off","unlocked");
+  const other=f.add();f.tap();const request=f.actions[0].tap_action;
+  other.shadowRoot.querySelector("ha-icon-button").click();
+  f.find("ha-icon-button").click();f.tap();
+  assert.equal(f.calls.length,1);assert.equal(f.actions.length,1);
+  await new Promise(setImmediate);f.advance(5500);
+  assert.equal(f.icon(),"unlocked");f.confirm(request);assert.equal(f.calls.length,1);
+  f.tap();f.confirm();other.shadowRoot.querySelector("ha-icon-button").click();
+  assert.deepEqual(f.calls.map(c=>c[1]),["lock","press"]);
+});
+test("direct lock works without an opener, and failures release the interlock",async t=>{
+  const f=fixture(t,{...directBadge,button:undefined});f.update("off","unlocked");
+  f.hass.callService=async(...args)=>{f.calls.push(args);throw Error("denied")};
+  f.find("ha-icon-button").click();await new Promise(setImmediate);
+  assert.match(f.toasts.at(-1),/nicht abgeschlossen/);assert.equal(f.icon(),"unlocked");
+  f.find("ha-icon-button").click();await new Promise(setImmediate);
+  assert.deepEqual(f.calls.map(c=>c[1]),["lock","lock"]);
+});
+test("editor opts into direct locking, leaves the opener alone, and supports navigation and reset",t=>{
+  const f=fixture(t);const e=f.card.constructor.getConfigElement();
+  e.hass=f.hass;e.setConfig({...config,grid_options:{columns:6},confirm:false});
+  f.d.body.append(e);const form=e.querySelector("ha-form");
+  const fields=()=>form.schema.find(s=>s.name==="interactions").schema;
+  const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
+  let cfg;e.addEventListener("config-changed",ev=>cfg=ev.detail.config);
+  assert.equal(form.data.badge_tap,"more-info");
+  assert(!fields().some(v=>v.name==="badge_hold_action"));
+  edit({badge_tap:"lock"});
+  assert.equal(cfg.badge_action.action,"lock");assert.equal(cfg.confirm,false);
+  assert.equal(cfg.button,config.button);assert.equal(cfg.grid_options.columns,6);
+  assert(!cfg.badge_tap);assert(!cfg.badge_hold_action);
+  assert(fields().some(v=>v.name==="badge_hold_action"));
+  edit({badge_hold_action:{action:"none"}});assert.equal(cfg.badge_hold_action.action,"none");
+  edit({badge_tap:"navigate"});edit({badge_path:"/home"});
+  assert(!cfg.badge_hold_action);assert.equal(cfg.badge_action.navigation_path,"/home");
+  f.card.setConfig(cfg);f.find("ha-icon-button").click();assert.equal(f.actions[0].tap_action.navigation_path,"/home");
+  edit({badge_tap:"more-info"});assert(!cfg.badge_action);
+  edit({badge_tap:"lock"});edit({lock:undefined});assert(!cfg.badge_action);
+  assert(!fields().some(v=>v.name.startsWith("badge")));
+});
+test("theme-aware default color is not a custom entry in the HA picker",t=>{
+  const f=fixture(t);const e=f.card.constructor.getConfigElement();e.hass=f.hass;
+  e.setConfig({...config,color:"anthracite"});f.d.body.append(e);
+  const form=e.querySelector("ha-form");
+  const picker=()=>form.schema.find(s=>s.name==="appearance").schema[0].selector.ui_color;
+  assert.equal(picker().default_color,"#373f45");assert(!form.data.color);
+  f.hass.themes.darkMode=true;e.hass=f.hass;assert.equal(picker().default_color,"#424b53");
+  assert(!picker().extra_options);
 });

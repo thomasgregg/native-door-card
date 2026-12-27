@@ -24,7 +24,20 @@ Existing `custom:entrance-card` configurations keep their resource name and butt
 
 Under **Appearance**, choose the door and frame color from Home Assistant’s palette or enter a hex color. Choose the handle side as viewed on screen. The hinges move to the opposite side. Select **Toward you** or **Away from you** for the opening direction. The angle is illustrative. The sensor reports open or closed.
 
-The defaults are anthracite, handle on the right, opening toward you. For YAML, use `color: anthracite`, `handle: right` and `swing: toward`. The [lock example](examples/lock.yaml) shows the alternatives.
+Clear the color to restore the theme-aware anthracite default. The picker displays its hex code. The handle starts on the right and the door opens toward you. For YAML, use `color: anthracite`, `handle: right` and `swing: toward`. The [lock example](examples/lock.yaml) shows the alternatives.
+
+## Lock from the badge
+
+The badge opens **More info** by default. To lock with a single tap, choose **Interactions → Tap the lock badge → Lock door**. Hold the badge for **More info**. This changes only the badge. The opening confirmation on the door stays as configured.
+
+The card sends `lock.lock` only when the door contact reports closed and the lock reports unlocked. The badge waits for the lock to confirm. Another tap never unlocks the door. If the lock requires a code, use Home Assistant’s lock controls. Locking cancels any pending opening confirmation in this browser connection.
+
+For YAML, add the following to a card with a contact and a lock.
+
+```yaml
+badge_action:
+  action: lock
+```
 
 ## Using the card
 
@@ -37,7 +50,7 @@ The card supports light and dark themes, reduced motion, English and German.
 ## Manual installation
 
 1. Copy [entrance-card.js](entrance-card.js) to `/config/www/entrance-card.js`.
-2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.8` as a JavaScript module. If you already have this card installed, update the existing resource.
+2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.9` as a JavaScript module. If you already have this card installed, update the existing resource.
 3. Reload your dashboard.
 
 The file includes both the card and the editor. It needs no additional custom cards or external services.

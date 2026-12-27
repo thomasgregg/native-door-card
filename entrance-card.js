@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.1.0-beta.8
+ * Native Entrance Card · 0.1.0-beta.9
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
  */
@@ -8,7 +8,7 @@ const EDITOR = TAG + "-editor";
 const DEFAULTS = {
   confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
-  open_action: { action: "more-info" },
+  open_action: { action: "more-info" }, badge_hold_action: { action: "more-info" },
 };
 const DOMAINS = { contact: "binary_sensor", lock: "lock", button: "button" };
 const INFO_ACTIONS = ["more-info", "navigate", "none"];
@@ -32,12 +32,16 @@ function tapFor(cfg) {
 const en = {
   contact: "Door contact", lock: "Lock", button: "Unlatch button",
   interactions: "Interactions", tap: "Tap a closed door", open_action: "Tap an open door",
-  hold_action: "Hold the door", badge_action: "Tap the lock badge",
+  hold_action: "Hold the door", badge_tap: "Tap the lock badge", badge_hold_action: "Hold the lock badge",
+  lockDoor: "Lock door", "more-info": "More info", navigate: "Navigate", badge_path: "Navigation path",
+  lockHelp: "Only locks a closed door. Tapping again never unlocks it.",
+  holdInfo: "Hold for more info", locking: "Locking", lockFailed: "Could not lock the door. Check the lock.",
+  lockCode: "Use the lock controls to enter your code.",
   open: "Open door", none: "No action", confirm: "Confirm before opening",
   title: "Front door", yes: "Open",
   askLocked: "Do you want to unlock and open the door?",
   askUnlocked: "Do you want to open the door?",
-  appearance: "Appearance", color: "Door color", anthracite: "Anthracite",
+  appearance: "Appearance", color: "Door color",
   handle: "Handle position", right: "Right", left: "Left",
   swing: "Opening direction", toward: "Toward you", away: "Away from you",
   code: "Use the lock controls to enter a code and open the door.",
@@ -56,12 +60,16 @@ const en = {
 const de = {
   contact: "Türkontakt", lock: "Schloss", button: "Taste zum Öffnen",
   interactions: "Interaktionen", tap: "Geschlossene Tür antippen", open_action: "Offene Tür antippen",
-  hold_action: "Tür gedrückt halten", badge_action: "Schlosssymbol antippen",
+  hold_action: "Tür gedrückt halten", badge_tap: "Schlosssymbol antippen", badge_hold_action: "Schlosssymbol gedrückt halten",
+  lockDoor: "Tür abschließen", "more-info": "Weitere Informationen", navigate: "Navigieren", badge_path: "Navigationspfad",
+  lockHelp: "Nur bei geschlossener Tür. Erneutes Tippen entriegelt sie nicht.",
+  holdInfo: "Für Details gedrückt halten", locking: "Wird verriegelt", lockFailed: "Tür konnte nicht abgeschlossen werden. Bitte Schloss prüfen.",
+  lockCode: "Gib den Code in den Schlossdetails ein.",
   open: "Tür öffnen", none: "Keine Aktion", confirm: "Öffnen bestätigen",
   title: "Haustür", yes: "Öffnen",
   askLocked: "Möchtest du die Tür aufschließen und öffnen?",
   askUnlocked: "Möchtest du die Tür öffnen?",
-  appearance: "Darstellung", color: "Türfarbe", anthracite: "Anthrazit",
+  appearance: "Darstellung", color: "Türfarbe",
   handle: "Griffposition", right: "Rechts", left: "Links",
   swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
@@ -100,7 +108,8 @@ function validate(config) {
       !/^(?:[a-z]+(?:-[a-z]+)*|#(?:[\da-fA-F]{3}){1,2})$/.test(config.color)) {
     throw new Error("Use a Home Assistant color or hex code");
   }
-  for (const field of ["hold_action", "badge_action", "open_action"]) {
+  for (const field of ["hold_action", "badge_action", "open_action", "badge_hold_action"]) {
+    if (field === "badge_action" && config[field]?.action === "lock") continue;
     if (!INFO_ACTIONS.includes(config[field]?.action)) throw new Error("Invalid " + field);
   }
   return config;
@@ -125,10 +134,21 @@ class EntranceEditor extends HTMLElement {
               JSON.stringify(value[key]) === JSON.stringify(DEFAULTS[key])) delete config[key];
           else config[key] = value[key];
         }
+        // The native action picker has no lock-only command. Keep the existing
+        // action object for YAML and expose the four choices in an HA select.
+        const badgeTap = value.badge_tap;
+        if (badgeTap && badgeTap !== (this._config.badge_action?.action ?? "more-info")) {
+          if (badgeTap === "more-info") delete config.badge_action;
+          else config.badge_action = { action: badgeTap };
+        }
+        if (config.badge_action?.action === "navigate") {
+          config.badge_action = { ...config.badge_action, navigation_path: value.badge_path || "" };
+        }
         if (!config.lock) {
           delete config.button;
           delete config.badge_action;
         }
+        if (config.badge_action?.action !== "lock") delete config.badge_hold_action;
         // Keep a saved action during a transient capability loss. If the
         // opener is deliberately removed, only keep Open for capable locks.
         let tap = tapFor({ ...config, tap: value.tap || tapFor(this._config) });
@@ -150,14 +170,18 @@ class EntranceEditor extends HTMLElement {
     const t = language(this._hass);
     // Let HA's ui_action selector display and reset its own default action.
     const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
-      ...this._config, tap: tapFor(this._config) };
+      ...this._config, tap: tapFor(this._config),
+      badge_tap: this._config.badge_action?.action ?? "more-info",
+      badge_path: this._config.badge_action?.navigation_path };
+    if (data.color === DEFAULTS.color) delete data.color;
+    const defaultColor = this._hass.themes?.darkMode ? "#424b53" : "#373f45";
     const lock = data.lock ? this._hass.states?.[data.lock] : undefined;
     const nativeOpen = canOpenDirectly(lock);
     const offerOpen = !!data.lock && (!!data.button || nativeOpen);
     const unavailable = data.tap === "open" && !offerOpen;
     if (unavailable) data.tap = "";
     form.hass = this._hass;
-    const key = [t.door, data.tap, !!data.lock, !!data.button, nativeOpen,
+    const key = [t.door, data.tap, data.badge_tap, data.lock, defaultColor, !!data.button, nativeOpen,
       !!lock?.attributes.code_format].join("/");
     if (this._schemaKey !== key) {
       this._schemaKey = key;
@@ -167,7 +191,7 @@ class EntranceEditor extends HTMLElement {
       });
       const select = (name, values) => ({ name, required: true, selector: { select: {
         mode: "dropdown", options: values.map(value => ({ value,
-          label: t[value + "Info"] || t[value] })) } } });
+          label: name === "badge_tap" && value === "lock" ? t.lockDoor : t[value + "Info"] || t[value] })) } } });
       const taps = ["contact", "none"];
       if (data.lock) {
         taps.splice(1, 0, "lock");
@@ -178,9 +202,20 @@ class EntranceEditor extends HTMLElement {
         actions.push({ name: "confirm", selector: { boolean: {} } });
       }
       actions.push(action("open_action", "contact"), action("hold_action", "contact"));
-      if (data.lock) actions.push(action("badge_action", "lock"));
+      if (data.lock) {
+        const choices = ["more-info", "navigate", "none"];
+        if (!lock?.attributes.code_format || data.badge_tap === "lock") choices.splice(1, 0, "lock");
+        actions.push(select("badge_tap", choices));
+        if (data.badge_tap === "navigate") {
+          actions.push({ name: "badge_path", selector: { navigation: { entity_id: data.lock } } });
+        }
+        if (data.badge_tap === "lock") actions.push(action("badge_hold_action", "lock"));
+      }
       form.computeLabel = field => t[field.name] || field.name;
       form.computeHelper = field => {
+        if (field.name === "badge_tap" && data.badge_tap === "lock") {
+          return lock?.attributes.code_format ? t.lockCode : t.lockHelp;
+        }
         if (field.name === "tap" && unavailable) return t.noButton;
         if (field.name === "button") return nativeOpen ? t.select : !data.button ? t.needsButton : "";
         if (field.name === "lock" && !data.button && lock?.attributes.code_format) return t.code;
@@ -195,8 +230,7 @@ class EntranceEditor extends HTMLElement {
           flatten: true, schema: actions },
         { type: "expandable", name: "appearance", icon: "mdi:palette", flatten: true,
           schema: [
-            { name: "color", selector: { ui_color: { default_color: DEFAULTS.color,
-              extra_options: [{ value: DEFAULTS.color, label: t.anthracite, display_color: "#373f45" }] } } },
+            { name: "color", selector: { ui_color: { default_color: defaultColor } } },
             select("handle", ["left", "right"]), select("swing", ["toward", "away"]),
           ] },
       ];
@@ -396,7 +430,9 @@ function readState(hass, config) {
   const available = config.tap === "open" &&
     (config.button ? button !== "unavailable" : canOpenDirectly(lockObj));
   const canPress = online && contact === "off" && CONFIRMED.has(lock) && available;
-  return { contact, lock, lockObj, button, known, online, canPress, protectedLock };
+  const canLock = online && !!config.contact && !!config.lock && contact === "off" &&
+    lock === "unlocked" && config.badge_action.action === "lock";
+  return { contact, lock, lockObj, button, known, online, canPress, protectedLock, canLock };
 }
 
 class EntranceCard extends HTMLElement {
@@ -423,9 +459,21 @@ class EntranceCard extends HTMLElement {
     this._card = root.querySelector("ha-card");
     this._refresh = () => this._render();
     this._button = root.querySelector("ha-icon-button");
-    this._button.addEventListener("click", event => {
+    this._button.addEventListener("click", event => event.stopPropagation());
+    this._button.addEventListener("keydown", event => {
+      if (event.repeat) event.stopImmediatePropagation();
+    });
+    this._button.addEventListener("action", event => {
       event.stopPropagation();
-      if (this._interactive() && this._config.lock) this._info("badge_action", "lock");
+      if (!this._interactive() || !this._config.lock) return;
+      const direct = this._config.badge_action.action === "lock";
+      if (event.detail.action === "hold") {
+        if (direct) this._info("badge_hold_action", "lock");
+        return;
+      }
+      if (event.detail.action !== "tap") return;
+      if (!direct) return this._info("badge_action", "lock");
+      void this._command("lock");
     });
     this._parts.door.addEventListener("action", event => {
       event.stopPropagation();
@@ -445,7 +493,7 @@ class EntranceCard extends HTMLElement {
         this._toast(language(this._hass).changed);
         return;
       }
-      void this._press();
+      void this._command("open");
     });
     this._parts.door.addEventListener("keydown", event => {
       if (event.repeat) event.stopImmediatePropagation();
@@ -513,6 +561,7 @@ class EntranceCard extends HTMLElement {
     }
     // A long press must never fall back to a tap that opens the door.
     handler.bind(this._parts.door, { hasHold: true });
+    handler.bind(this._button, { hasHold: true });
     this._bound = true;
   }
   _interactive() {
@@ -539,7 +588,7 @@ class EntranceCard extends HTMLElement {
     // Let HA own code entry, including configured default codes and validation.
     if (state.protectedLock) return this._info(null, "lock");
     if (!state.canPress) return this._toast(t.noButton);
-    if (!cfg.confirm) return void this._press();
+    if (!cfg.confirm) return void this._command("open");
     const at = performance.now();
     if (this._pending && at - this._pending.at < 500) return;
     const name = this._hass.states[cfg.lock].attributes?.friendly_name?.trim();
@@ -555,30 +604,37 @@ class EntranceCard extends HTMLElement {
   }
   _busy() {
     const pending = activePresses.get(this._hass.connection || this);
-    return !!pending && (pending.has(this._config.lock) ||
-      (this._config.tap === "open" && pending.has(this._config.button)));
+    return pending?.get(this._config.lock) ||
+      (this._config.tap === "open" && pending?.get(this._config.button)) || "";
   }
-  async _press() {
+  async _command(command) {
     const cfg = this._config, hass = this._hass, t = language(hass);
     if (!this._interactive() || this._busy()) return;
-    if (!readState(hass, cfg).canPress) return this._toast(t.changed);
+    const state = readState(hass, cfg);
+    if (command === "lock") {
+      if (!state.canLock) return;
+      if (state.lockObj.attributes?.code_format) return this._info(null, "lock");
+      this._pending = undefined;
+    } else if (command !== "open" || !state.canPress) return this._toast(t.changed);
     const owner = hass.connection || this;
     let pending = activePresses.get(owner);
-    if (!pending) activePresses.set(owner, pending = new Set());
+    if (!pending) activePresses.set(owner, pending = new Map());
     // Two cards can control one physical door using different services.
-    const targets = cfg.button ? [cfg.lock, cfg.button] : [cfg.lock];
-    for (const id of targets) pending.add(id);
+    const targets = command === "open" && cfg.button ? [cfg.lock, cfg.button] : [cfg.lock];
+    for (const id of targets) pending.set(id, command);
     pressChanges.dispatchEvent(new Event("change"));
     let failed = false;
     try {
-      if (!cfg.button) {
+      if (command === "lock") {
+        await hass.callService("lock", "lock", {}, { entity_id: cfg.lock });
+      } else if (!cfg.button) {
         await hass.callService("lock", "open", {}, { entity_id: cfg.lock });
       } else {
         await hass.callService("button", "press", {}, { entity_id: cfg.button });
       }
     } catch {
       failed = true;
-      if (this.isConnected) this._toast(t.failed);
+      if (this.isConnected) this._toast(command === "lock" ? t.lockFailed : t.failed);
     } finally {
       // Keep the interlock after service acceptance while the physical lock moves.
       const finish = () => {
@@ -601,7 +657,7 @@ class EntranceCard extends HTMLElement {
     // Keep only the presentation across reconnects. Actions always read live HA state.
     if (live.online) this._display = live;
     const s = live.online || !this._display ? live :
-      { ...this._display, online: false, canPress: false };
+      { ...this._display, online: false, canPress: false, canLock: false };
     if (!this._interactive()) this._pending = undefined;
     const pending = this._pending;
     if (pending && (this._busy() || !s.canPress || s.lock !== pending.state.lock || s.button !== pending.state.button)) {
@@ -618,12 +674,15 @@ class EntranceCard extends HTMLElement {
         this._render();
       }, WARNING_DELAY);
     }
-    const busy = this._busy();
+    const command = this._busy(), busy = !!command;
+    const locking = command === "lock" && s.lock === "unlocked" && s.contact === "off";
+    const direct = cfg.badge_action.action === "lock";
+    const code = !!s.lockObj?.attributes?.code_format;
     const dark = !!hass.themes?.darkMode;
     const name = s.lockObj?.attributes?.friendly_name || t.door;
     const interactive = this._interactive();
     const key = [s.contact, s.lock, s.lockObj?.attributes?.icon, s.button, s.online, s.canPress,
-      s.protectedLock, busy, this._warning, dark, name, hass.language, t.door, interactive].join("|");
+      s.protectedLock, code, command, this._warning, dark, name, hass.language, t.door, interactive].join("|");
     if (key === this._last) return;
     this._last = key;
     this._card.classList.toggle("dark", dark);
@@ -633,10 +692,10 @@ class EntranceCard extends HTMLElement {
     const { door, badge } = this._parts;
     const icon = badge.querySelector("ha-state-icon");
     icon.stateObj = s.lockObj;
-    icon.icon = this._warning ? "mdi:lock-alert" : conflict ? "mdi:lock-clock" :
+    icon.icon = this._warning ? "mdi:lock-alert" : conflict || locking ? "mdi:lock-clock" :
       s.lockObj ? undefined : "mdi:lock";
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
-      conflict ? "var(--disabled-color)" : lockColor(s.lock));
+      conflict || locking ? "var(--disabled-color)" : lockColor(s.lock));
     const canTap = interactive && (s.contact === "on" ? hasInfoAction(cfg.open_action, cfg.contact) :
       cfg.tap === "open" ? !busy && (s.canPress ||
         (s.protectedLock && s.known && CONFIRMED.has(s.lock))) : cfg.tap !== "none" && !!cfg[cfg.tap]);
@@ -647,18 +706,23 @@ class EntranceCard extends HTMLElement {
     door.inert = !canTap && !canHold;
     door.querySelector("ha-ripple").disabled = !canTap;
     // A native disabled button fades the status icon even in a read-only preview.
-    this._button.inert = !cfg.lock || !interactive || !hasInfoAction(cfg.badge_action, cfg.lock);
-    this._button.ariaHasPopup = cfg.badge_action.action === "more-info" ? "dialog" : undefined;
+    const badgeTap = direct ? s.canLock && !busy : hasInfoAction(cfg.badge_action, cfg.lock);
+    const badgeHold = direct && hasInfoAction(cfg.badge_hold_action, cfg.lock);
+    this._button.inert = !cfg.lock || !interactive || (!badgeTap && !badgeHold);
+    this._button.ariaHasPopup = cfg.badge_action.action === "more-info" ||
+      (direct && code && badgeTap) ? "dialog" : undefined;
     const label = (id, value) => {
       const obj = hass.states?.[id];
       return (obj && s.online && hass.formatEntityState?.(obj)) || t[value] || value;
     };
     const lockLabel = !cfg.lock ? "" : this._warning ? t.warning : name + " · " + label(cfg.lock, s.lock);
-    this._button.label = lockLabel;
-    this._button.setAttribute("label", lockLabel);
+    const badgeLabel = [lockLabel, locking ? t.locking : direct && badgeTap ? (code ? t.lockInfo : t.lockDoor) : "",
+      badgeHold && cfg.badge_hold_action.action === "more-info" ? t.holdInfo : ""].filter(Boolean).join(" · ");
+    this._button.label = badgeLabel;
+    this._button.setAttribute("label", badgeLabel);
     const title = !cfg.contact ? t.setup : !s.online ? t.offline :
       [!cfg.lock && hass.states?.[cfg.contact]?.attributes?.friendly_name,
-        label(cfg.contact, s.contact), lockLabel, busy ? t.busy :
+        label(cfg.contact, s.contact), lockLabel, busy ? (command === "open" ? t.busy : locking ? t.locking : "") :
         s.canPress ? t.open : s.protectedLock ? t.lockInfo : ""].filter(Boolean).join(" · ");
     door.setAttribute("aria-label", title);
     door.setAttribute("aria-busy", String(busy));
