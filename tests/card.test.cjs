@@ -2,7 +2,7 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {JSDOM} = require("jsdom");
-const source = readFileSync(require.resolve("../entrance-card.js"), "utf8");
+const source = readFileSync(require.resolve("../native-entrance-card.js"), "utf8");
 const config = {type:"custom:entrance-card",contact:"binary_sensor.door",lock:"lock.door",button:"button.release"};
 
 function fixture(t, options = {}) {

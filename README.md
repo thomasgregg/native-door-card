@@ -1,8 +1,36 @@
-# Native Entrance Card
+<h1 align="center">Native Entrance Card</h1>
 
-A custom Home Assistant dashboard card for your front door. The door moves when the contact sensor changes. If you have a smart lock, a separate badge shows whether it’s locked. Unlocking alone leaves the illustration closed.
+<div align="center">
 
-[Deutsche Anleitung](README.de.md) · [Sensor only](examples/contact.yaml) · [Open with lock](examples/lock.yaml) · [Open with button](examples/front-door.yaml)
+**See whether your door is closed and whether it’s locked.**
+
+[![Release](https://img.shields.io/github/v/release/thomasgregg/native-entrance-card?label=Release)](https://github.com/thomasgregg/native-entrance-card/releases/latest)
+[![Tests](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
+<img src="docs/images/entrance.webp" alt="The same front door closed and locked, closed and unlocked, then open and unlocked." width="100%">
+
+[Installation](#installation) · [Setup](#set-up-your-door) · [Appearance](#match-your-door) · [Lock controls](#lock-from-the-badge) · [Deutsch](README.de.md)
+
+</div>
+
+Native Entrance Card is a custom dashboard card for Home Assistant. The door follows the contact sensor. The badge follows the lock. When you unlock the door, only the badge changes. The door stays closed on screen until the sensor detects it opening.
+
+Start with a door contact. Add a smart lock if you want to check its status, lock the door or open it with confirmation. You can set everything up in the visual editor.
+
+## Installation
+
+### HACS
+
+In HACS, open **⋮ → Custom repositories**. Add `https://github.com/thomasgregg/native-entrance-card` as a **Dashboard** repository. Search for **Native Entrance Card**, download it and reload the dashboard.
+
+### Manual installation
+
+1. Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`.
+2. Under **Settings → Dashboards → Resources**, add `/local/native-entrance-card.js?v=0.1.0` as a JavaScript module.
+3. Reload the dashboard.
+
+Use one installation method. If you already have a local beta, replace the old resource so only one copy loads. Your card type stays `custom:entrance-card`.
 
 ## Set up your door
 
@@ -18,7 +46,9 @@ If you select an [unlatch button](examples/front-door.yaml), the card uses it. L
 
 A lock that advertises a code prompt uses Home Assistant’s lock controls for code entry. The card never stores a PIN. It never substitutes `lock.unlock` for `lock.open` or retries with a different opener.
 
-Existing `custom:entrance-card` configurations keep their resource name and button behaviour. With a lock and button configured in YAML, omitting `tap` retains the button action. Without a button, the default is contact details. Choose **Open door** to enable direct opening. Older `tap: lock.open` configurations keep their original lock target.
+**YAML examples** · [Contact only](examples/contact.yaml) · [Open with a lock](examples/lock.yaml) · [Open with a button](examples/front-door.yaml)
+
+With both a lock and an unlatch button in YAML, the default tap action requests opening with confirmation. Without a button, the default is contact details. Set `tap: open` to use a compatible lock directly.
 
 ## Match your door
 
@@ -47,16 +77,12 @@ If the contact reports an open door while the lock reports locked, the badge sho
 
 The card supports light and dark themes, reduced motion, English and German.
 
-## Manual installation
-
-1. Copy [entrance-card.js](entrance-card.js) to `/config/www/entrance-card.js`.
-2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.11` as a JavaScript module. If you already have this card installed, update the existing resource.
-3. Reload your dashboard.
-
-The file includes both the card and the editor. It needs no additional custom cards or external services.
-
 ## Development
 
 Use Node.js 24.15 or a later 24.x release. Run `npm ci` and `npm test`. The tests simulate entities and service calls.
 
 To exercise the real Home Assistant form and action dispatcher in a simulated DOM, run `npm run test:frontend -- /path/to/frontend` with a local Home Assistant frontend checkout and its dependencies installed. This test does not connect to a real lock.
+
+## Credits
+
+The illustration takes inspiration from [Home Assistant’s cover controls](https://github.com/home-assistant/frontend/tree/dev/src/state-control/cover). The preview uses [Material Design Icons by Pictogrammers](docs/licenses/Pictogrammers.txt) ([Apache 2.0](docs/licenses/Apache-2.0.txt)). This independent project uses the [MIT licence](LICENSE).

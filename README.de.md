@@ -1,12 +1,24 @@
 # Native Entrance Card
 
+[English](README.md)
+
+![Die Haustür ist erst geschlossen und verriegelt, dann geschlossen und entriegelt und schließlich offen.](docs/images/entrance-de.webp)
+
 Die Karte zeigt eine Haustür mit optionalem Schlosssymbol oben rechts. Die Tür bewegt sich erst, wenn der Türkontakt die Änderung meldet. Der Öffnungsbefehl allein bewegt sie nicht.
 
 ## Installation
 
-1. Kopiere `entrance-card.js` nach `/config/www/entrance-card.js`.
-2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.11` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
+### HACS
+
+Öffne in HACS das Menü **⋮ → Benutzerdefinierte Repositories**. Füge `https://github.com/thomasgregg/native-entrance-card` als **Dashboard** hinzu. Suche nach **Native Entrance Card**, lade die Karte herunter und lade das Dashboard neu.
+
+### Manuelle Installation
+
+1. Kopiere [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) nach `/config/www/native-entrance-card.js`.
+2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/native-entrance-card.js?v=0.1.0` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
 3. Lade das Dashboard neu, füge **Native Entrance Card** hinzu und wähle den Türkontakt und bei Bedarf das Schloss im visuellen Editor aus.
+
+Verwende nur eine Installationsmethode. Falls du eine lokale Beta nutzt, ersetze die bisherige Ressource, damit nur eine Version geladen wird.
 
 Die Datei enthält die Karte und den Editor. Es werden keine weiteren Karten, Build-Werkzeuge oder externen Dienste benötigt. Das [optionale YAML-Beispiel](examples/front-door.yaml) verwendet Platzhalter. Ersetze sie vor der ersten Verwendung durch deine eigenen Entitäten.
 
@@ -54,7 +66,7 @@ badge_action:
 | Tür gedrückt halten | Details zum Türkontakt |
 | Schlosssymbol antippen | Details zum Schloss mit den von HA angebotenen Bedienelementen |
 
-Der Editor zeigt die zum jeweiligen Aufbau passenden Gesten an. Für die geschlossene Tür gibt es Öffnen, Türkontakt, Schloss oder keine Aktion. Für die anderen Gesten bietet die HA-Aktionsauswahl Details, Navigation oder keine Aktion.
+Der Editor zeigt die zum jeweiligen Aufbau passenden Gesten an. Für die geschlossene Tür gibt es Öffnen, Türkontakt, Schloss oder keine Aktion. Über das Schlosssymbol kannst du zusätzlich direkt abschließen. Für die übrigen Gesten bietet die HA-Aktionsauswahl Details, Navigation oder keine Aktion.
 
 Bei **Tür öffnen** ist **Öffnen bestätigen** standardmäßig aktiv. Die Frage richtet sich nach dem Schlosszustand.
 
@@ -84,6 +96,6 @@ Die JavaScript-Datei ist direkt ausführbar. Der Editor nutzt `ha-form`, die Ent
 
 Mit Node.js 24.15 oder neuer aus der 24er-Reihe im Projektverzeichnis `npm ci` und anschließend `npm test` ausführen. Die Tests simulieren Entitäten und Dienstaufrufe und benötigen keine Zugangsdaten.
 
-Die SVG-Darstellung orientiert sich an der [Torsteuerung im Home-Assistant-Frontend](https://github.com/home-assistant/frontend/tree/dev/src/state-control/cover). Die Darstellung der Tür ist eine eigene Umsetzung. Die Karte lädt keine Bilder, Schriften oder Bibliotheken aus dem Netz.
+Die SVG-Darstellung orientiert sich an der [Torsteuerung im Home-Assistant-Frontend](https://github.com/home-assistant/frontend/tree/dev/src/state-control/cover). Die Darstellung der Tür ist eine eigene Umsetzung. Die Vorschau verwendet [Material Design Icons von Pictogrammers](docs/licenses/Pictogrammers.txt) ([Apache 2.0](docs/licenses/Apache-2.0.txt)). Die Karte lädt keine Bilder, Schriften oder Bibliotheken aus dem Netz.
 
 Der zusätzliche Test `npm run test:frontend -- /pfad/zum/frontend` benötigt einen lokalen HA-Frontend-Checkout mit installierten Abhängigkeiten. Er verwendet die HA-Komponenten für Karte, Gesten, Symboltaste und Formular sowie die HA-Aktionsverarbeitung in einer DOM-Simulation. Die Tests bestätigen oder verwerfen den vom Frontend angeforderten Dialog über seine Rückrufe. Sie prüfen weder die Bildschirmdarstellung im Browser noch die Verbindung zu einem echten Schloss.

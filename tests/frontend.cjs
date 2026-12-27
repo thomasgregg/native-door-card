@@ -36,7 +36,7 @@ w.fetch=async url=>{
 w.CSS={supports:()=>false,escape:s=>s};
 Object.assign(w.ElementInternals.prototype,{setValidity(){}, setFormValue(){}, validity:{valid:true}, checkValidity(){return true},reportValidity(){return true}});
 w.eval(bundle.outputFiles[0].text);
-w.eval(fs.readFileSync(require.resolve('../entrance-card.js'),'utf8'));
+w.eval(fs.readFileSync(require.resolve('../native-entrance-card.js'),'utf8'));
 const hass={language:'de',states:{'lock.test':{entity_id:'lock.test',attributes:{friendly_name:"Haustür"},state:'locked'},'binary_sensor.test':{state:'off'},'button.test':{state:'unknown'}},callService(...args){calls.push(args)},user:{id:"test"}};
 const cfg={contact:'binary_sensor.test',lock:'lock.test',button:'button.test'};
 let calls=[],dialogs=[],details=[];
