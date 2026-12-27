@@ -1,0 +1,8 @@
+type: custom:entrance-card
+contact: binary_sensor.front_door_contact
+lock: lock.front_door
+button: button.front_door_unlatch
+confirm: true
+grid_options:
+  columns: 6
+  rows: auto

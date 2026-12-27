@@ -1,0 +1,13 @@
+{
+  "name": "entrance-card",
+  "version": "0.1.0-beta.6",
+  "private": true,
+  "scripts": {
+    "test": "node --check entrance-card.js && node --test tests/*.test.cjs",
+    "test:frontend": "node tests/frontend.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0",
+    "esbuild": "0.25.12"
+  }
+}
