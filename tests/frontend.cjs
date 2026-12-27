@@ -101,7 +101,11 @@ console.log("HA field -> ha-form -> config-changed OK");
 // Simulate an independent lock which supports native opening.
 const nativeLock='lock.side';
 hass.states[nativeLock]={entity_id:nativeLock,state:'locked',attributes:{friendly_name:"Seitentür",supported_features:1}};
+editor.setConfig({...cfg,lock:nativeLock});await delay(40);
+const choices=()=>Array.from(form.schema.find(s=>s.name==="interactions").schema[0].selector.select.options,o=>o.label);
+assert.deepEqual(choices(),["Tür öffnen","Details zum Türkontakt","Details zum Schloss","Keine Aktion"]);
 editor.setConfig({contact:cfg.contact,lock:nativeLock});await delay(40);
+assert.equal(choices()[0],"Tür öffnen");
 const section=name=>[...form.shadowRoot.querySelectorAll('ha-form-expandable')].find(x=>x.schema.name===name);
 const field=(panel,index)=>section(panel).shadowRoot.querySelector('ha-form').shadowRoot.querySelectorAll('ha-selector')[index];
 const change=async(el,value)=>{
@@ -113,8 +117,8 @@ assert.equal(field('appearance',0).label,'Türfarbe');
 await change(field('appearance',0),'blue-grey');
 await change(field('appearance',1),'left');
 await change(field('appearance',2),'away');
-await change(field('interactions',0),'lock.open');
-assert.equal(updated.tap,'lock.open');
+await change(field('interactions',0),'open');
+assert.equal(updated.tap,'open');
 assert.equal(updated.color,'blue-grey');
 assert.equal(updated.handle,'left');
 assert.equal(updated.swing,'away');

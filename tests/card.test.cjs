@@ -334,7 +334,7 @@ test("the overview keeps the contact action and the preview keeps an opaque iner
   assert.equal(actions[0].tap_action.action,"more-info");assert.equal(calls.length,0);
 });
 
-const native = {tap:"lock.open",button:undefined};
+const native = {tap:"open",button:undefined};
 function setFeature(f, features, code) {
   Object.assign(f.hass.states[config.lock].attributes,{supported_features:features, code_format:code});
   f.update();
@@ -423,13 +423,13 @@ test("native editor changes options with capability and clears lock-only fields"
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["color","handle","swing"]);
   assert.equal(section("appearance")[0].selector.ui_color.default_color,"anthracite");
   assert(!form.schema.some(s=>s.name==="button"));
-  edit({lock:config.lock});assert(!choices().includes("lock.open"));
-  setFeature(f,1,".+");e.hass=f.hass;assert(!choices().includes("lock.open"));
-  setFeature(f,1);e.hass=f.hass;assert(choices().includes("lock.open"));
-  edit({tap:"lock.open",color:"#446677",handle:"left",swing:"away"});
-  assert.equal(cfg.tap,"lock.open");assert.equal(cfg.handle,"left");assert.equal(cfg.swing,"away");
+  edit({lock:config.lock});assert(!choices().includes("open"));
+  setFeature(f,1,".+");e.hass=f.hass;assert(!choices().includes("open"));
+  setFeature(f,1);e.hass=f.hass;assert(choices().includes("open"));
+  edit({tap:"open",color:"#446677",handle:"left",swing:"away"});
+  assert.equal(cfg.tap,"open");assert.equal(cfg.handle,"left");assert.equal(cfg.swing,"away");
   assert(section("interactions").some(v=>v.name==="confirm"));
-  edit({button:config.button});assert.equal(cfg.tap,"lock.open");
+  edit({button:config.button});assert.equal(form.data.tap,"open");assert.equal(cfg.button,config.button);
   edit({lock:undefined});
   for(const k of ["tap","lock","button","badge_action"])assert(!(k in cfg));
   assert.equal(cfg.color,"#446677");
@@ -455,16 +455,56 @@ test("both swings and handle sides keep their baseline, scene and badge placemen
   for (const bad of [{handle:"up"},{swing:90},{color:"url(https://example.com)"},{color:"#12345"}])
     assert.throws(()=>f.card.setConfig({...config,...bad}));
 });
-test("switching opener in the editor restores confirmation and never picks a fallback",t=>{
+test("changing the configured opener restores confirmation and preserves one action",t=>{
   const f=fixture(t);setFeature(f,1);
   const e=f.card.constructor.getConfigElement();
   e.hass=f.hass;e.setConfig({...config,confirm:false});f.d.body.append(e);
   const form=e.querySelector("ha-form");
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   edit({handle:"left"});assert.equal(form.data.confirm,false);
-  edit({tap:"lock.open"});assert.equal(form.data.confirm,true);
+  edit({button:undefined});assert.equal(form.data.confirm,true);assert.equal(form.data.tap,"open");
   edit({confirm:false});assert.equal(form.data.confirm,false);
-  edit({tap:"open"});assert.equal(form.data.confirm,true);
+  edit({button:config.button});assert.equal(form.data.confirm,true);assert.equal(form.data.tap,"open");
+  setFeature(f,0);e.hass=f.hass;
   edit({button:undefined});assert.equal(form.data.tap,"contact");
   assert(!form.data.button);
+});
+test("one Open door option regardless of whether one or both methods exist",t=>{
+  const f=fixture(t);const e=f.card.constructor.getConfigElement();
+  f.hass.language="en";e.hass=f.hass;e.setConfig(config);f.d.body.append(e);
+  const form=e.querySelector("ha-form");
+  const choices=()=>Array.from(form.schema.find(s=>s.name==="interactions").schema[0].selector.select.options,o=>o.label);
+  const expected=["Open door","Door contact details","Lock details","No action"];
+  assert.deepEqual(choices(),expected);
+  setFeature(f,1);e.hass=f.hass;assert.deepEqual(choices(),expected);
+  e.setConfig({...config,...native});assert.deepEqual(choices(),expected);
+  setFeature(f,0);e.hass=f.hass;assert.deepEqual(choices(),expected.slice(1));
+  f.event(form,"value-changed",{value:{...form.data,color:"teal"}});
+  setFeature(f,1);e.hass=f.hass;assert.equal(form.data.tap,"open");
+  assert.equal(form.data.color,"teal");
+});
+test("Open door prefers an explicit button even with a capable lock",t=>{
+  const f=fixture(t,{tap:"open"});setFeature(f,1);f.tap();
+  assert.equal(f.calls.length,0);f.confirm();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[["button","press",{},{entity_id:config.button}]]);
+});
+test("Beta 7 explicit native target survives appearance changes and ignores the old unused button",t=>{
+  const f=fixture(t);setFeature(f,1);
+  const e=f.card.constructor.getConfigElement();
+  const old={...config,tap:"lock.open"};
+  e.hass=f.hass;e.setConfig(old);f.d.body.append(e);
+  const form=e.querySelector("ha-form");
+  assert.equal(form.data.tap,"open");assert(!form.data.button);
+  let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
+  f.event(form,"value-changed",{value:{...form.data,handle:"left"}});
+  assert.equal(saved.tap,"open");assert(!saved.button);assert.equal(old.button,config.button);
+  f.card.setConfig(saved);f.tap();f.confirm();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[["lock","open",{},{entity_id:config.lock}]]);
+});
+test("a missing or failing button never causes a second lock command",async t=>{
+  const f=fixture(t,{tap:"open",confirm:false});setFeature(f,1);
+  delete f.hass.states[config.button];f.update();f.tap();assert.equal(f.calls.length,0);
+  f.hass.states[config.button]={state:"unknown"};f.update();
+  f.hass.callService=async(...args)=>{f.calls.push(args);throw Error("failed")};
+  f.tap();await new Promise(setImmediate);assert.deepEqual(f.calls.map(c=>c[0]),["button"]);
 });

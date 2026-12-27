@@ -12,12 +12,13 @@ Add **Native Entrance Card** in the visual editor. The only required field is **
 | --- | --- |
 | See the door open and close | Choose the contact alone. Tap the door for sensor details. |
 | See and control the lock | Add a **Lock**. Tap its badge to open Home Assistant’s lock controls. |
-| Open directly with the lock | Under **Interactions → Tap a closed door**, choose **Open door with lock** (`tap: lock.open`). This option appears for locks that support opening without a code prompt. |
-| Open with a separate button | Add the **Unlatch button** and choose **Open door with button** (`tap: open`). |
+| Open the door | Under **Interactions → Tap a closed door**, choose **Open door** (`tap: open`). |
+
+If you select an [unlatch button](examples/front-door.yaml), the card uses it. Leave the field empty to use a [compatible lock](examples/lock.yaml) directly. **Open door** appears when either method is configured and supported. If your selected button goes offline, the card waits for it to return.
 
 A lock that advertises a code prompt uses Home Assistant’s lock controls for code entry. The card never stores a PIN. It never substitutes `lock.unlock` for `lock.open` or retries with a different opener.
 
-Existing `custom:entrance-card` configurations keep their resource name and button behaviour. With a lock and button configured in YAML, omitting `tap` retains the button action. Without a button, the default is contact details. Select the lock action explicitly to enable direct opening.
+Existing `custom:entrance-card` configurations keep their resource name and button behaviour. With a lock and button configured in YAML, omitting `tap` retains the button action. Without a button, the default is contact details. Choose **Open door** to enable direct opening. Older `tap: lock.open` configurations keep their original lock target.
 
 ## Match your door
 
@@ -36,7 +37,7 @@ The card supports light and dark themes, reduced motion, English and German.
 ## Manual installation
 
 1. Copy [entrance-card.js](entrance-card.js) to `/config/www/entrance-card.js`.
-2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.7` as a JavaScript module. If you already have this card installed, update the existing resource.
+2. Under **Settings → Dashboards → Resources**, add `/local/entrance-card.js?v=0.1.0-beta.8` as a JavaScript module. If you already have this card installed, update the existing resource.
 3. Reload your dashboard.
 
 The file includes both the card and the editor. It needs no additional custom cards or external services.

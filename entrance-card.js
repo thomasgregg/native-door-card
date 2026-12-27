@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.1.0-beta.7
+ * Native Entrance Card · 0.1.0-beta.8
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
  */
@@ -12,13 +12,20 @@ const DEFAULTS = {
 };
 const DOMAINS = { contact: "binary_sensor", lock: "lock", button: "button" };
 const INFO_ACTIONS = ["more-info", "navigate", "none"];
-const OPTIONS = ["open", "lock.open", "contact", "lock", "none"];
+const OPTIONS = ["open", "contact", "lock", "none"];
 // Home Assistant LockEntityFeature.OPEN. Unlocking alone never releases the latch.
 const supportsOpen = obj => !!(obj?.attributes?.supported_features & 1);
-const opensDoor = tap => tap === "open" || tap === "lock.open";
+const canOpenDirectly = lock => supportsOpen(lock) && !lock.attributes.code_format;
+function normalizeConfig(config) {
+  // Beta 7 explicitly targeted the lock even when an unused button was saved.
+  if (config.tap !== "lock.open") return { ...config };
+  const migrated = { ...config, tap: "open" };
+  delete migrated.button;
+  return migrated;
+}
 const defaultTap = cfg => cfg.lock && cfg.button ? "open" : "contact";
 function tapFor(cfg) {
-  if (!cfg.lock && (opensDoor(cfg.tap) || cfg.tap === "lock")) return "contact";
+  if (!cfg.lock && (cfg.tap === "open" || cfg.tap === "lock")) return "contact";
   return cfg.tap ?? defaultTap(cfg);
 }
 
@@ -33,13 +40,12 @@ const en = {
   appearance: "Appearance", color: "Door color", anthracite: "Anthracite",
   handle: "Handle position", right: "Right", left: "Left",
   swing: "Opening direction", toward: "Toward you", away: "Away from you",
-  "lock.open": "Open door with lock", openButton: "Open door with button",
-  useLock: "Choose Open door with lock under Interactions to use the lock directly.",
   code: "Use the lock controls to enter a code and open the door.",
   failed: "Could not open the door. Check the lock and try again.",
   unavailable: "Unavailable", unknown: "Unknown", door: "Door",
   setup: "Select a door contact in the editor.",
-  select: "Optional. To use a separate button, select it here and choose Open door with button under Interactions.",
+  needsButton: "Select a button to enable Open door.",
+  select: "Optional. Leave empty to use the lock’s built-in opening function.",
   noButton: "The selected opening action is unavailable.",
   unsafe: "Check the contact and the lock before opening.",
   busy: "Opening requested", warning: "Door open while the lock reports locked",
@@ -58,13 +64,12 @@ const de = {
   appearance: "Darstellung", color: "Türfarbe", anthracite: "Anthrazit",
   handle: "Griffposition", right: "Rechts", left: "Links",
   swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
-  "lock.open": "Über das Schloss öffnen", openButton: "Über die Taste öffnen",
-  useLock: "Wähle unter „Interaktionen“ die Option „Über das Schloss öffnen“.",
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
   failed: "Tür konnte nicht geöffnet werden. Bitte das Schloss prüfen.",
   unavailable: "Nicht verfügbar", unknown: "Unbekannt", door: "Tür",
   setup: "Türkontakt im Editor auswählen.",
-  select: "Optional. Wähle hier eine separate Taste und unter „Interaktionen“ die Option „Über die Taste öffnen“.",
+  needsButton: "Wähle eine Taste, um „Tür öffnen“ zu aktivieren.",
+  select: "Optional. Leer lassen, um die Öffnungsfunktion des Schlosses zu verwenden.",
   noButton: "Die gewählte Öffnungsaktion ist nicht verfügbar.",
   unsafe: "Bitte vor dem Öffnen Türkontakt und Schloss prüfen.",
   busy: "Öffnen angefordert", warning: "Tür offen, obwohl das Schloss verriegelt meldet",
@@ -103,7 +108,7 @@ function validate(config) {
 
 // All spacing, fields and expansion panels in the editor belong to ha-form.
 class EntranceEditor extends HTMLElement {
-  setConfig(config) { this._config = { ...config }; this._sync(); }
+  setConfig(config) { this._config = normalizeConfig(config); this._sync(); }
   set hass(hass) { this._hass = hass; this._sync(); }
   connectedCallback() { this._sync(); }
   _sync() {
@@ -124,12 +129,16 @@ class EntranceEditor extends HTMLElement {
           delete config.button;
           delete config.badge_action;
         }
-        // A removed button must never silently switch the target to a lock.
-        const tap = value.tap === "open" && !config.button ? "contact" : tapFor(value);
+        // Keep a saved action during a transient capability loss. If the
+        // opener is deliberately removed, only keep Open for capable locks.
+        let tap = tapFor({ ...config, tap: value.tap || tapFor(this._config) });
+        if (tap === "open" && !config.button &&
+            (this._config.button || config.lock !== this._config.lock) &&
+            !canOpenDirectly(this._hass.states?.[config.lock])) tap = "contact";
         // A previous opt-out of confirmation belongs to that specific opener.
-        if (opensDoor(tap) && (tap !== tapFor(this._config) ||
+        if (tap === "open" && (tap !== tapFor(this._config) ||
             config.lock !== this._config.lock || config.contact !== this._config.contact ||
-            (tap === "open" && config.button !== this._config.button))) delete config.confirm;
+            config.button !== this._config.button)) delete config.confirm;
         if (tap === defaultTap(config)) delete config.tap;
         else config.tap = tap;
         this.setConfig(config);
@@ -143,7 +152,10 @@ class EntranceEditor extends HTMLElement {
     const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
       ...this._config, tap: tapFor(this._config) };
     const lock = data.lock ? this._hass.states?.[data.lock] : undefined;
-    const nativeOpen = supportsOpen(lock) && !lock.attributes.code_format;
+    const nativeOpen = canOpenDirectly(lock);
+    const offerOpen = !!data.lock && (!!data.button || nativeOpen);
+    const unavailable = data.tap === "open" && !offerOpen;
+    if (unavailable) data.tap = "";
     form.hass = this._hass;
     const key = [t.door, data.tap, !!data.lock, !!data.button, nativeOpen,
       !!lock?.attributes.code_format].join("/");
@@ -155,23 +167,25 @@ class EntranceEditor extends HTMLElement {
       });
       const select = (name, values) => ({ name, required: true, selector: { select: {
         mode: "dropdown", options: values.map(value => ({ value,
-          label: value === "open" ? t.openButton : t[value + "Info"] || t[value] })) } } });
+          label: t[value + "Info"] || t[value] })) } } });
       const taps = ["contact", "none"];
       if (data.lock) {
         taps.splice(1, 0, "lock");
-        if (nativeOpen || data.tap === "lock.open") taps.unshift("lock.open");
-        if (data.button || data.tap === "open") taps.unshift("open");
+        if (offerOpen) taps.unshift("open");
       }
       const actions = [select("tap", taps)];
-      if (opensDoor(data.tap)) {
+      if (data.tap === "open") {
         actions.push({ name: "confirm", selector: { boolean: {} } });
       }
       actions.push(action("open_action", "contact"), action("hold_action", "contact"));
       if (data.lock) actions.push(action("badge_action", "lock"));
       form.computeLabel = field => t[field.name] || field.name;
-      form.computeHelper = field => field.name === "lock" ?
-        (nativeOpen ? t.useLock : lock?.attributes.code_format ? t.code : "") :
-        field.name === "button" ? t.select : "";
+      form.computeHelper = field => {
+        if (field.name === "tap" && unavailable) return t.noButton;
+        if (field.name === "button") return nativeOpen ? t.select : !data.button ? t.needsButton : "";
+        if (field.name === "lock" && !data.button && lock?.attributes.code_format) return t.code;
+        return "";
+      };
       form.schema = [
         ...Object.entries(DOMAINS).filter(([name]) => name !== "button" || data.lock).map(([name, domain]) => ({
           name, required: name === "contact",
@@ -187,7 +201,7 @@ class EntranceEditor extends HTMLElement {
           ] },
       ];
     }
-    if (this._last !== this._config) { form.data = data; this._last = this._config; }
+    if (this._last !== this._config || form.data?.tap !== data.tap) { form.data = data; this._last = this._config; }
   }
 }
 
@@ -376,12 +390,13 @@ function readState(hass, config) {
   const button = state(config.button);
   const known = contact === "on" || contact === "off";
   const lockObj = config.lock ? hass.states?.[config.lock] : undefined;
-  const native = config.tap === "lock.open";
-  const protectedLock = native && supportsOpen(lockObj) && !!lockObj.attributes.code_format;
-  const available = native ? supportsOpen(lockObj) && !protectedLock :
-    config.tap === "open" && !!config.button && button !== "unavailable";
+  // Choose by configuration, never by availability. No automatic retry.
+  const protectedLock = config.tap === "open" && !config.button &&
+    supportsOpen(lockObj) && !!lockObj.attributes.code_format;
+  const available = config.tap === "open" &&
+    (config.button ? button !== "unavailable" : canOpenDirectly(lockObj));
   const canPress = online && contact === "off" && CONFIRMED.has(lock) && available;
-  return { contact, lock, lockObj, button: native ? undefined : button, known, online, canPress, protectedLock };
+  return { contact, lock, lockObj, button, known, online, canPress, protectedLock };
 }
 
 class EntranceCard extends HTMLElement {
@@ -442,7 +457,8 @@ class EntranceCard extends HTMLElement {
     this._config = undefined;
     cancelAnimationFrame(this._animation);
     this._clearWarning();
-    const cfg = validate({ ...DEFAULTS, ...config, tap: config.tap ?? defaultTap(config) });
+    const normalized = normalizeConfig(config);
+    const cfg = validate({ ...DEFAULTS, ...normalized, tap: normalized.tap ?? defaultTap(normalized) });
     cfg.tap = tapFor(cfg);
     this._config = cfg;
     this._button.parentElement.hidden = !cfg.lock;
@@ -515,7 +531,7 @@ class EntranceCard extends HTMLElement {
     const state = readState(this._hass, cfg);
     if (state.contact === "on") return this._info("open_action", "contact");
     if (cfg.tap === "none") return;
-    if (!opensDoor(cfg.tap)) return this._info(null, cfg.tap);
+    if (cfg.tap !== "open") return this._info(null, cfg.tap);
     if (!state.online) return this._toast(t.offline);
     if (!cfg.contact || !cfg.lock) return this._toast(t.setup);
     if (this._busy()) return this._toast(t.busy);
@@ -550,12 +566,12 @@ class EntranceCard extends HTMLElement {
     let pending = activePresses.get(owner);
     if (!pending) activePresses.set(owner, pending = new Set());
     // Two cards can control one physical door using different services.
-    const targets = cfg.tap === "open" ? [cfg.lock, cfg.button] : [cfg.lock];
+    const targets = cfg.button ? [cfg.lock, cfg.button] : [cfg.lock];
     for (const id of targets) pending.add(id);
     pressChanges.dispatchEvent(new Event("change"));
     let failed = false;
     try {
-      if (cfg.tap === "lock.open") {
+      if (!cfg.button) {
         await hass.callService("lock", "open", {}, { entity_id: cfg.lock });
       } else {
         await hass.callService("button", "press", {}, { entity_id: cfg.button });
@@ -622,7 +638,7 @@ class EntranceCard extends HTMLElement {
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
       conflict ? "var(--disabled-color)" : lockColor(s.lock));
     const canTap = interactive && (s.contact === "on" ? hasInfoAction(cfg.open_action, cfg.contact) :
-      opensDoor(cfg.tap) ? !busy && (s.canPress ||
+      cfg.tap === "open" ? !busy && (s.canPress ||
         (s.protectedLock && s.known && CONFIRMED.has(s.lock))) : cfg.tap !== "none" && !!cfg[cfg.tap]);
     const canHold = interactive && hasInfoAction(cfg.hold_action, cfg.contact);
     if (canTap) door.tabIndex = 0;

@@ -5,7 +5,7 @@ Die Karte zeigt eine Haustür mit optionalem Schlosssymbol oben rechts. Die Tür
 ## Installation
 
 1. Kopiere `entrance-card.js` nach `/config/www/entrance-card.js`.
-2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.7` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
+2. Füge unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/entrance-card.js?v=0.1.0-beta.8` als **JavaScript-Modul** hinzu. Je nach HA-Version findest du Ressourcen im Menü oben rechts. Aktiviere bei Bedarf den erweiterten Modus in deinem Profil.
 3. Lade das Dashboard neu, füge **Native Entrance Card** hinzu und wähle den Türkontakt und bei Bedarf das Schloss im visuellen Editor aus.
 
 Die Datei enthält die Karte und den Editor. Es werden keine weiteren Karten, Build-Werkzeuge oder externen Dienste benötigt. Das [optionale YAML-Beispiel](examples/front-door.yaml) verwendet Platzhalter. Ersetze sie vor der ersten Verwendung durch deine eigenen Entitäten.
@@ -18,12 +18,13 @@ Nur der **Türkontakt** ist erforderlich. Wähle einen Binärsensor mit `on` bei
 | --- | --- |
 | Tür anzeigen | [Nur Türkontakt](examples/contact.yaml). Ein Tipp öffnet die Sensordetails. |
 | Schloss bedienen | Ein Schloss hinzufügen und rechts oben auf das Schlosssymbol tippen. |
-| [Über das Schloss öffnen](examples/lock.yaml) | Unter **Interaktionen → Geschlossene Tür antippen** die Option **Über das Schloss öffnen** (`tap: lock.open`) wählen. Sie erscheint bei Schlössern mit Öffnungsfunktion ohne Codeabfrage. |
-| [Über die Taste öffnen](examples/front-door.yaml) | Eine separate **Taste zum Öffnen** auswählen und unter **Interaktionen** die Option **Über die Taste öffnen** (`tap: open`) wählen. |
+| Tür öffnen | Unter **Interaktionen → Geschlossene Tür antippen** die Option **Tür öffnen** (`tap: open`) wählen. |
+
+Wenn du eine [Taste zum Öffnen](examples/front-door.yaml) auswählst, verwendet die Karte diese Taste. Lass das Feld leer, um ein [kompatibles Schloss](examples/lock.yaml) direkt zu verwenden. **Tür öffnen** erscheint nur bei passender Konfiguration. Ist eine gewählte Taste vorübergehend nicht verfügbar, wartet die Karte auf ihre Rückkehr.
 
 Bei einer Codeabfrage übernimmt der native Schlossdialog die Eingabe. Die Karte speichert keine PIN. Sie wechselt bei einem Fehler weder zu einer anderen Öffnungsaktion noch zu `lock.unlock`.
 
-Bestehende Karten behalten den Typ `custom:entrance-card`. Sind Schloss und Taste in YAML angegeben, verwendet die Karte ohne `tap` weiterhin die Taste. Ohne Taste öffnet ein Tipp standardmäßig die Kontaktdetails. Die direkte Öffnung über das Schloss wird ausdrücklich ausgewählt.
+Bestehende Karten behalten den Typ `custom:entrance-card`. Sind Schloss und Taste in YAML angegeben, verwendet die Karte ohne `tap` weiterhin die Taste. Ohne Taste öffnet ein Tipp standardmäßig die Kontaktdetails. Wähle für die direkte Öffnung **Tür öffnen**. Ältere Karten mit `tap: lock.open` verwenden weiterhin das bisherige Schloss.
 
 ## Darstellung
 
