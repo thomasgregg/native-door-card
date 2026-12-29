@@ -767,9 +767,9 @@ test("sun controls the sky independently of theme, retaining valid observations 
     assert.equal(f.find("ha-card").classList.contains("dark"),dark);
     assert.equal(f.find("#sky"),sky);
     assert.equal(f.find("#night-sky, #glow"),null);
-    const scene=f.find('g[clip-path="url(#opening)"] .garden');
+    const scene=f.find("#landscape");
     assert.deepEqual(Array.from(scene.children,el=>el.getAttribute("fill")),
-      ["url(#sky)","url(#warm)","url(#cool)","url(#grass)",null]);
+      ["url(#sky)","url(#warm)","url(#cool)","url(#grass)"]);
     assert.equal(f.find("#warm stop").getAttribute("stop-opacity"),".55");
     assert.equal(f.find("#cool stop").getAttribute("stop-opacity"),".45");
     f.hass.states["sun.sun"].state="unavailable";f.update();
@@ -855,6 +855,58 @@ test("Classic keeps the six outlined panels from beta 7 without a contact or sta
   assert.equal(f.calls.length,0);
 });
 
+test("the path stays aligned behind the moving pane and the open doorway",t=>{
+  const f=fixture(t);
+  for(const handle of ["left","right"])for(const swing of ["away","toward"])
+  for(const side_windows of ["none","left","right","both"]){
+    f.update("off","unlocked");
+    f.card.setConfig({...config,door_style:"glass",side_windows,handle,swing});
+    const scene=f.find("#pane").getAttribute("href");
+    assert.equal(scene,f.find("#opening-view").getAttribute("href"));
+    assert(f.find(scene+' use[href="#landscape"]'));
+    const path=f.find(scene+' path[fill="url(#walk)"]');
+    assert.ok(path);
+    const alignment=()=>[path.parentElement,f.find("#lawn-cut")].map(el=>el.getAttribute("transform"));
+    const transform=f.find("#assembly").getAttribute("transform");
+    const cut=()=>f.find("#glass-cut").getAttribute("d");
+    const closed=cut();
+    assert.deepEqual(alignment(),[transform,transform]);
+    f.update("on");
+    assert.notEqual(cut(),closed);
+    assert.deepEqual(alignment(),[transform,transform]);
+  }
+});
+
+test("clear panes and side windows share the open view and only the glass is tinted",t=>{
+  const f=fixture(t);
+  const href=id=>f.find("#"+id).getAttribute("href");
+  const wall=f.find('#hallway rect[fill="url(#hall)"]');
+  assert.deepEqual(["x","y","width","height"].map(k=>Number(wall.getAttribute(k))),[10,10,180,180]);
+  assert(f.find('#hallway path[fill="var(--floor)"]'));
+  assert(f.find('rect#glazing[fill="url(#tint)"]'));
+  assert.equal(f.find("#glass path, #windows path"),null);
+  assert(f.find('#windows use[href="#glazing"]'));
+  assert(f.find('#glass use[href="#glazing"]'));
+  assert.equal(f.find('#opening-view').getAttribute("clip-path"),"url(#opening)");
+  for(const view of ["outside","inside","outside"])for(const frosted of [true,false]){
+    f.card.setConfig({...config,door_style:"glass",side_windows:"both",view,frosted,follow_sun:true});
+    for(const state of ["above_horizon","below_horizon"])for(const contact of ["on","off"]){
+      f.hass.states["sun.sun"]={state};
+      f.update(contact,"unlocked");
+      const scene=view==="outside"?"#hallway":"#garden";
+      assert.equal(href("opening-view"),scene);
+      assert.equal(href("pane"),scene);
+      assert.equal(href("sidelights"),frosted && view==="inside"?"#landscape":scene);
+      assert.equal(f.find("#sidelights").getAttribute("filter"),frosted?"url(#blur)":null);
+      assert(!f.find("#pane").hasAttribute("filter"));
+      assert(!f.find("#opening-view").hasAttribute("filter"));
+      assert(!f.find(scene+' use[href="#glazing"]'));
+      assert(!f.find("#hallway").hasAttribute("transform"));
+      assert.equal(f.find("ha-card").classList.contains("night"),state==="below_horizon");
+    }
+  }
+});
+
 test("all scenes retain the same door clearance, scene clipping and badge anchor",t=>{
   const f=fixture(t);
   const visible=id=>!f.find("#"+id).hasAttribute("hidden");
@@ -873,13 +925,6 @@ test("all scenes retain the same door clearance, scene clipping and badge anchor
     assert.equal(visible("windows"),side_windows!=="none");
     assert.equal(visible("frost"),side_windows!=="none");
     assert.equal(f.find("#sidelights").hasAttribute("filter"),side_windows!=="none");
-    assert.equal(f.find("#glass use").hasAttribute("filter"),false);
-    for(const id of ["#glass use","#sidelights"]){
-      const href=f.find(id).getAttribute("href");
-      assert.equal(href,view==="inside"?"#landscape":"#reflected");
-      assert.equal(!!f.find(href+' path[fill="url(#grass)"]'),view==="inside");
-      assert.equal(!!f.find(href+' rect[fill="url(#tint)"]'),view==="outside");
-    }
     assert.equal(f.find("#opening-cut").getAttribute("transform"),f.find("#pane-cut").getAttribute("transform"));
     for(const style of ["wood","classic","glass"])assert.equal(visible(style),style===door_style);
     if(door_style==="wood")assert.equal(picture.style.getPropertyValue("--door-color"),"#9c6037");
@@ -944,8 +989,9 @@ test("preview renders all appearance combinations on the same card without sendi
     assert.equal(shown("cylinder"),cylinder);
     for(const style of ["wood","classic","glass"])assert.equal(shown(style),door_style===style);
     for(const type of ["pull","lever","knob"])assert.equal(shown(type),type===handle_style);
-    assert.equal(parts.pane.getAttribute("href"),view==="inside"?"#landscape":"#reflected");
-    assert.equal(parts.sidelights.getAttribute("href"),parts.pane.getAttribute("href"));
+    const scene=view==="inside"?"#garden":"#hallway";
+    assert.equal(parts.pane.getAttribute("href"),scene);
+    assert.equal(parts.sidelights.getAttribute("href"),frosted && view==="inside"?"#landscape":scene);
     assert.equal(parts.assembly.getAttribute("transform"),parts.fittings.getAttribute("transform"));
     assert.equal(!!parts.assembly.getAttribute("transform")?.includes("scale(-1 1)"),handle==="left");
     for(const open of bool){

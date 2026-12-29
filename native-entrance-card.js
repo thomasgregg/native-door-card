@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.2.0
+ * Native Entrance Card · 0.2.1
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -416,6 +416,11 @@ const spindle = 200 - mm(1050);
 const keyHeight = spindle + mm(92);
 const paneLeft = "M14 10H39V190H14Q10 190 10 186V14Q10 10 14 10Z";
 const paneRight = "M161 10H186Q190 10 190 14V186Q190 190 186 190H161Z";
+// Glazed styles specify their cutouts in door coordinates. All panes share
+// one clip so the scenery and tint stay continuous across dividers.
+const doorPanes = {
+  glass: [[19,21,87,188]],
+};
 const skyLayers = ["sky","warm","cool"].map(id =>
   '<rect x="10" y="10" width="180" height="180" fill="url(#' + id + ')"/>').join("");
 const boards = ["var(--leaf)", "color-mix(in srgb,var(--leaf) 95.5%,white)",
@@ -455,14 +460,18 @@ const scene = `
     <filter id="blur" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
       <feGaussianBlur stdDeviation="7"/>
     </filter>
+    <rect id="glazing" x="10" y="10" width="180" height="180" fill="url(#tint)"/>
     <g id="landscape">
       ${skyLayers}
-      <path d="M10 190V170${grass}V190Z" fill="url(#grass)"/>
+      <path d="M10 190V170${grass}V190Z" fill="url(#grass)" clip-path="url(#lawn)"/>
     </g>
-    <g id="reflected">
-      ${skyLayers}
-      <rect x="10" y="10" width="180" height="180" fill="url(#tint)"/>
-      <path d="M10 73L190 20V37L10 90Z" fill="#fff" opacity="var(--glint)"/>
+    <g id="garden">
+      <use href="#landscape"/>
+      <g id="threshold"><path d="M52 168.22H138L148 190H52Z" fill="url(#walk)"/></g>
+    </g>
+    <g id="hallway">
+      <rect x="10" y="10" width="180" height="180" fill="url(#hall)"/>
+      <path d="M10 161H190V190H10Z" fill="var(--floor)"/>
     </g>
     <clipPath id="glass-clip"><path id="glass-cut"/></clipPath>
     <clipPath id="opening"><path id="opening-cut" d="M47 10H153V200H47Z"/></clipPath>
@@ -474,20 +483,11 @@ const scene = `
   <g clip-path="url(#opening-clip)">
     <rect x="10" y="10" width="180" height="180" fill="var(--leaf)"/>
     <g id="windows" clip-path="url(#panes)">
-      <use id="sidelights" href="#landscape"/>
+      <use id="sidelights" href="#garden"/>
+      <use href="#glazing"/>
       <rect id="frost" x="10" y="10" width="180" height="180" fill="url(#haze)"/>
     </g>
-    <g clip-path="url(#opening)">
-      <g class="garden">
-        ${skyLayers}
-        <path d="M10 190V170${grass}V190Z" fill="url(#grass)" clip-path="url(#lawn)"/>
-        <g id="threshold"><path d="M52 168.22H138L148 190H52Z" fill="url(#walk)"/></g>
-      </g>
-      <g id="hallway" class="street">
-        <rect x="50" y="10" width="100" height="180" fill="url(#hall)"/>
-        <path d="M52 161H137L148 170V190H52Z" fill="var(--floor)"/>
-      </g>
-    </g>
+    <use id="opening-view" href="#garden" clip-path="url(#opening)"/>
     <g id="assembly">
       <g transform="${doorInset}">
         <path id="jamb" d="M47 9.6H153.5V200H150.4V10.85H47Z" fill="var(--leaf)"/>
@@ -502,9 +502,8 @@ const scene = `
     </g>
     <g id="glass">
       <g clip-path="url(#glass-clip)">
-        <use id="pane" href="#landscape"/>
-        <rect x="10" y="10" width="180" height="180" fill="#d7ecf837"/>
-        <path class="garden" id="glint" fill="#ffffff1a"/>
+        <use id="pane" href="#garden"/>
+        <use href="#glazing"/>
       </g>
     </g>
     <g id="fittings">
@@ -561,7 +560,8 @@ function positionDoor(parts, fraction, config) {
   const receding = away && fraction > 0;
   parts.face.setAttribute("d", "M47 200V10L" + top + "L" + bottom + (receding ? "Z" : ""));
   parts.edge.setAttribute("d", away || fraction === 0 ? "" : "M" + top + "L" + point(106,10,-6) + "L" + back + "L" + bottom + "Z");
-  if (style !== "modern") {
+  const panes = doorPanes[style];
+  if (panes || style === "classic" || style === "wood") {
     // Project the cutouts onto the moving leaf. The view through them stays
     // fixed in the world, even when the hinge and the side windows swap.
     const project = (u, y) => {
@@ -588,17 +588,16 @@ function positionDoor(parts, fraction, config) {
         if (i) seams += "M" + project(x,10) + "L" + project(x,200);
       }
       parts.seams.setAttribute("d", seams);
-    } else {
-      parts["glass-cut"].setAttribute("d", quad(19,21,87,188));
-      parts.glint.setAttribute("d", "M" + project(10,68) + "L" + project(94,27) +
-        "L" + project(94,49) + "L" + project(10,90) + "Z");
+    }
+    if (panes) {
+      parts["glass-cut"].setAttribute("d", panes.map(bounds => quad(...bounds)).join(""));
     }
   }
-  const glazed = style === "glass";
-  const lockAxis = 106 - mm(glazed ? 55 : 65);
+  const narrowStile = style === "glass";
+  const lockAxis = 106 - mm(narrowStile ? 55 : 65);
   if (handle === "pull") {
-    const rail = lockAxis - mm(glazed ? 85 : 100);
-    const depth = mm(glazed ? 20 : 30);
+    const rail = lockAxis - mm(narrowStile ? 85 : 100);
+    const depth = mm(narrowStile ? 20 : 30);
     parts.rail.setAttribute("transform", "translate(" + mount(rail,spindle,depth)[0] + " 0)");
     if (!cylinder) return;
   }
@@ -644,7 +643,8 @@ function applyAppearance(picture, parts, cfg) {
   const woodDefault = cfg.door_style === "wood" && cfg.color === DEFAULTS.color;
   const custom = woodDefault || cfg.color !== DEFAULTS.color;
   picture.classList.toggle("custom-color", custom);
-  picture.classList.toggle("outside", cfg.view === "outside");
+  const outside = cfg.view === "outside";
+  picture.classList.toggle("outside", outside);
   picture.style.removeProperty("--panel-line");
   if (custom) {
     const color = woodDefault ? OAK : cfg.color;
@@ -667,14 +667,15 @@ function applyAppearance(picture, parts, cfg) {
     pull: cfg.handle_style === "pull", rose: cfg.handle_style !== "pull",
     lever: cfg.handle_style === "lever", knob: cfg.handle_style === "knob",
     cylinder: cfg.cylinder, classic: cfg.door_style === "classic",
-    wood: cfg.door_style === "wood", glass: cfg.door_style === "glass",
+    wood: cfg.door_style === "wood", glass: !!doorPanes[cfg.door_style],
     windows: left || right, frost,
   })) parts[id].toggleAttribute("hidden", !visible);
-  // A <use> instance has its own shadow tree. Ancestor selectors from
-  // the card cannot reliably hide individual shapes inside that tree.
-  const scenery = cfg.view === "outside" ? "#reflected" : "#landscape";
-  parts.sidelights.setAttribute("href", scenery);
-  parts.pane.setAttribute("href", scenery);
+  // The view stays fixed as the door moves. Only the glass adds a tint.
+  const background = outside ? "#hallway" : "#garden";
+  parts["opening-view"].setAttribute("href", background);
+  parts.pane.setAttribute("href", background);
+  // Exclude the central path from the blur kernel behind the side frames.
+  parts.sidelights.setAttribute("href", frost && !outside ? "#landscape" : background);
   if (frost) parts.sidelights.setAttribute("filter","url(#blur)");
   else parts.sidelights.removeAttribute("filter");
 
@@ -692,7 +693,7 @@ function applyAppearance(picture, parts, cfg) {
   parts["pane-cut"].setAttribute("d", (left ? paneLeft : "") + (right ? paneRight : ""));
   for (const id of ["pane-cut","opening-cut"]) parts[id].setAttribute("transform",inset);
   const mirror = cfg.handle === "left";
-  for (const id of ["assembly","fittings","threshold","lawn-cut","hallway"]) {
+  for (const id of ["assembly","fittings","threshold","lawn-cut"]) {
     if (!mirror && mid === 100) parts[id].removeAttribute("transform");
     else parts[id].setAttribute("transform", mirror ?
       "translate(" + (mid+100) + " 0) scale(-1 1)" : "translate(" + (mid-100) + " 0)");
@@ -705,7 +706,7 @@ const artworkStyles = `
       var(--ha-dialog-surface-background, var(--card-background-color)));
     --leaf:${ANTHRACITE.light}; --steel:#d7dce0; --edge:#252d33;
     --wall-top:#e6dccf; --wall-bottom:#f3eade; --floor:#d5b798;
-    --tint-top:#ffffff0d; --tint-mid:#98c4da33; --tint-bottom:#7393ac77; --glint:.065;
+    --tint-top:#ffffff12; --tint-mid:#d7ecf814; --tint-bottom:#d7ecf825;
     --haze-top:#ffffff73; --haze-bottom:#d8e6e98f;
     --panel-line:color-mix(in srgb,var(--leaf) 66%,#101722);
     --path-top:#d7dcdf; --path-bottom:#aeb7bd;
@@ -714,7 +715,7 @@ const artworkStyles = `
   .dark .picture { --leaf:${ANTHRACITE.dark}; --steel:#c5ccd2; --edge:#2b323a }
   .night .picture {
     --wall-top:#ffdfa8; --wall-bottom:#f4c98f; --floor:#cd9761;
-    --tint-top:#152f531f; --tint-mid:#5376a747; --tint-bottom:#f9bc714d; --glint:.035;
+    --tint-top:#ffdfa814; --tint-mid:#ffdfa81c; --tint-bottom:#f9bc7126;
     --haze-top:#8e9bb466; --haze-bottom:#a9b5d074;
     --path-top:#656c88; --path-bottom:#454b60;
     --sky-top:#1a2140; --sky-bottom:#2c5490; --warm:#3e59a6; --cool:#0a1733;
@@ -723,7 +724,10 @@ const artworkStyles = `
     --leaf:var(--door-color); --edge:color-mix(in srgb,var(--leaf) 68%,black);
     --seam:color-mix(in srgb,var(--leaf) 50%,#18202a);
     --panel-line:color-mix(in srgb,var(--leaf) 76%,#101722) }
-  .picture.outside .garden, .picture:not(.outside) .street { display:none }
+  .picture.outside {
+    --tint-top:#c3e6fc58; --tint-mid:#8cc9f038; --tint-bottom:#4089c226 }
+  .night .picture.outside {
+    --tint-top:#1a21401c; --tint-mid:#2c549019; --tint-bottom:#2c549012 }
   /* Match HA's faint cover seams without making the door itself translucent. */
   .seam { stroke-opacity:.5 }
   .metal { fill:var(--steel); stroke:#172634; stroke-opacity:.35; stroke-width:1.15;

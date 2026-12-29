@@ -241,9 +241,8 @@ for (const style of ['modern','classic','modern','classic','glass']){
     assert.equal(classic.getAttribute('fill'),'none');
   }
 }
-editor.removeEventListener("config-changed",renderPreview);
-preview.remove();
-console.log('HA Modern / Classic live preview round trip OK');
+const previewScene=id=>preview.shadowRoot.getElementById(id).getAttribute("href");
+assert.equal(previewScene("pane"),"#garden");
 await change(appearance('side_windows'),'left');
 await change(appearance('frosted'),true);
 assert.equal(appearance('follow_sun').label,'Sonnenstand folgen');
@@ -251,6 +250,8 @@ assert.equal(appearance('follow_sun').value,false);
 await change(appearance('follow_sun'),true);
 assert.equal(updated.follow_sun,true);
 await change(appearance('view'),'outside');
+for(const id of ["opening-view","pane","sidelights"])assert.equal(previewScene(id),"#hallway");
+assert.equal(preview.shadowRoot.querySelector("#sidelights").getAttribute("filter"),"url(#blur)");
 assert.equal(updated.side_windows,'right');
 assert.equal(updated.follow_sun,true);
 await change(appearance('follow_sun'),false);
@@ -261,6 +262,12 @@ assert.deepEqual(directions(),['Zu dir hin','Von dir weg']);
 assert.equal(selectedDirection(),'Zu dir hin');
 assert.equal(updated.swing,undefined); // toward is the default
 await change(appearance('view'),'inside');
+assert.equal(previewScene("pane"),"#garden");
+assert.equal(previewScene("opening-view"),"#garden");
+assert.equal(previewScene("sidelights"),"#landscape");
+editor.removeEventListener("config-changed",renderPreview);
+preview.remove();
+console.log('HA style, viewing side and frosted window preview round trip OK');
 assert.equal(selectedDirection(),'Von dir weg');
 assert.equal(updated.side_windows,'left');
 assert.equal(updated.frosted,true);

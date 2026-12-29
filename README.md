@@ -19,7 +19,7 @@ The **door contact** moves the door on screen. The **lock** controls the badge i
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.2.0` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.2.1` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -76,7 +76,7 @@ Choose a **Door style** under **Appearance**. To recreate one of the four design
 
 ### Viewing side and opening direction
 
-<img src="docs/images/viewing-sides.webp" alt="The same entrance viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
+<img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
 
 Choose the side you are looking from. **Toward you** and **Away from you** describe the swing from that side. The door above opens into the house.
 
@@ -86,6 +86,12 @@ Choose the side you are looking from. **Toward you** and **Away from you** descr
 | Outside | Away from you | Left |
 
 Switching sides in the editor mirrors the handle and side windows, swaps the two handle styles and reverses the swing. When editing YAML directly, set these values together. The opening angle is illustrative. Clear the door color to restore the default for the selected style.
+
+### Glass and side windows
+
+From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway, with warmer lighting at night. The view stays in place as the door swings. Only the glass has a subtle tint.
+
+Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear.
 
 ### Theme and daylight
 
