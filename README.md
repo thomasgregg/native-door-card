@@ -12,7 +12,9 @@
 
 **A closed door can still be unlocked.** Native Door Card shows both states together on your Home Assistant dashboard. The door follows your contact sensor as it opens and closes. The lock badge updates independently when you lock or unlock it.
 
-Use a contact sensor, a smart lock or both. With both connected, you can set up one-tap locking from the badge. With a compatible lock or an unlatch button, you can also tap the door to let someone in. Home Assistant asks for confirmation by default.
+Use a contact sensor, a smart lock or both. When a battery runs low, tap the battery badge to see which device needs attention.
+
+With both devices connected, you can set up one-tap locking from the lock badge. A compatible lock or an unlatch button also lets you tap the door to let someone in. Home Assistant asks for confirmation by default.
 
 Choose the door style, windows, handle and opening direction in the visual editor. The preview updates as you make changes. No YAML required.
 
@@ -53,8 +55,6 @@ Edit a dashboard and choose **Add card**.
 
 Both paths start with a single entity when available. Tap the door on your dashboard to open **More Info**. To show both door position and lock status, select **Door contact** and **Lock** in the editor. Unlatching is always opt-in.
 
-In a Sections dashboard, the card starts at six columns with **Fit height to content** enabled. To make it as small as **2 columns × 1 row**, open **Layout**, turn off **Fit height to content** and adjust both sliders.
-
 Home Assistant’s picker puts related entities first. Look for door and opening sensors, locks on the contact’s device and buttons on the lock’s device. You can still search the full list and choose a different entity. Check what each button does before selecting it. Changing the lock in the editor clears the previous unlatch button and its confirmation preference.
 
 <details>
@@ -75,23 +75,31 @@ Under **Appearance**, choose a style and switch between inside and outside views
 
 For a contact, choose a binary sensor that reports `on` when open and `off` when closed. A stationary door without a contact gives no information about its physical position.
 
+### Fit a smaller dashboard
+
+On a Sections dashboard, the card starts at six columns with **Fit height to content** enabled. For a compact row of doors, open **Layout**, turn off **Fit height to content** and adjust the sliders down to **2 columns × 1 row**. Both badges scale with the drawing and keep separate tap targets.
+
 ## Batteries
 
-Under **Batteries → Show battery badge**, choose when to display the upper-left badge. The lock badge and door actions stay independent.
+By default, the upper-left badge appears only when a battery is low. The upper-right badge still shows the lock state. In the editor, choose **Batteries → Show battery badge** to change when the battery appears.
 
-| Setting | What you see | Tap the badge |
-| --- | --- | --- |
-| **Only when low** (default) | A warning when either battery is low | Check the low battery or choose between two low batteries |
-| **Always** | The lowest available charge in Home Assistant’s battery colors. Device warnings take priority. | Check both batteries, with the most urgent first |
-| **Never** | No battery badge. Your sensor choices are saved. | — |
+| Setting | What the badge shows |
+| --- | --- |
+| **Only when low** (default) | A warning if either battery is low |
+| **Always** | The lowest available charge in Home Assistant’s battery colors. Device warnings take priority. |
+| **Never** | The badge stays hidden. The editor keeps your sensor choices. |
 
-Near the end of the demo, selecting **Always** shows an amber battery badge. Neither battery is low, so switching back to **Only when low** hides it. The green lock badge stays visible throughout.
+In the [editor demo](docs/images/battery-badge.gif), the lock has **48%** charge and the contact has **86%**. Neither reports a warning. Selecting **Always** shows an amber battery for the lock. The green padlock still means the door is locked.
 
-The card looks for battery sensors on each selected device. A low-battery binary sensor takes priority. If its state is unavailable or the device has no such sensor, a valid battery level of **20% or less** triggers the warning. Unknown readings never count as zero. In **Always** mode a question mark means no detected battery has a known state. Without a detected battery, the badge stays hidden.
+**On the dashboard**, tap the battery badge to open **More info** for a single battery. If two batteries qualify, choose one from the dialog or the bottom sheet on mobile. **Only when low** lists just the affected batteries. **Always** lists both, with warnings first. The editor preview shows the badge without opening the controls.
 
-The editor shows automatically detected sensors in the **Batteries** fields without saving them as overrides. If the battery belongs to another device or several readings match, select the sensor manually. Clear your selection to restore automatic detection.
+### How the card finds batteries
 
-In **Always** mode, Home Assistant’s default colors are green at 70% or above, orange between 20% and 70%, and red at 20% or below. A device warning also shows red. A battery with no percentage and no warning uses the theme’s neutral color.
+The **Door contact battery** and **Lock battery** fields show sensors found on each device. If a battery belongs to another device or several sensors of the same kind match, select one manually. Clear the field to restore automatic detection. Changing the contact or lock clears the battery override for that device.
+
+The device’s low-battery signal takes priority. If that signal is unavailable or missing, a valid reading of **20% or less** triggers a warning. A shared sensor appears only once.
+
+In **Always** mode, the default theme shows green at 70% or above, amber above 20% and below 70%, and red at 20% or below. A device warning also shows red. A known battery status without a percentage or warning uses the theme’s neutral color. If all detected readings are unknown, the badge shows a question mark.
 
 ## Lock states
 
@@ -308,7 +316,8 @@ Older configurations using `tap: lock.open` continue to target the lock directly
 Tested with Home Assistant 2026.12.4. The editor supports English and German and falls back to English for other languages.
 
 - **Card missing after installation?** Reload the dashboard and check that the JavaScript module appears only once under **Settings → Dashboards → Resources**. If you manage resources in YAML, use the URL shown by the installer.
-- **The badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
+- **The lock badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
+- **No battery badge?** Try **Batteries → Show battery badge → Always**. If the fields are empty, choose a battery percentage sensor or a low-battery binary sensor. Without a matching sensor the badge stays hidden.
 - **Cannot release the latch?** Check the contact and lock states, then verify that the lock supports `lock.open` or select an unlatch button. If a PIN is required, use the Home Assistant lock controls.
 
 If the problem continues, [open an issue](https://github.com/thomasgregg/native-door-card/issues/new) with your Home Assistant and card versions, steps to reproduce and a configuration with private details removed.
