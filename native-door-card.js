@@ -1,5 +1,5 @@
 /**
- * Native Door Card · 2.0.0
+ * Native Door Card · 2.1.0
  * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -37,11 +37,144 @@ const HANDLES = ["pull", "lever", "knob"];
 const DEFAULTS = {
   door_style: "modern", side_windows: "both", frosted: false, view: "inside", neutral_conditions: [],
   opening_mechanism: "hinged", handle_style: "pull", cylinder: false, follow_sun: false,
-  confirm: true, handle: "right", swing: "toward", color: "anthracite",
+  battery_badge: "low", confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
   open_action: { action: "more-info" }, badge_hold_action: { action: "more-info" },
 };
 const DOMAINS = { contact: "binary_sensor", lock: "lock", button: "button" };
+const BATTERY_MODES = ["low", "always", "never"];
+const BATTERY_FIELDS = ["contact_battery", "lock_battery"];
+const visibleEntry = entry => !entry?.hidden && !entry?.hidden_by && !entry?.disabled_by && !entry?.disabled;
+
+// HA replaces the registry on changes. Share one index across cards and read
+// current states separately so a battery update never requires a registry scan.
+const registries = new WeakMap();
+function deviceEntities(hass, source) {
+  const registry = hass.entities;
+  const device = registry?.[source]?.device_id;
+  if (!device) return [];
+  let index = registries.get(registry);
+  if (!index) {
+    index = new Map();
+    for (const [id, entry] of Object.entries(registry)) {
+      if (!entry?.device_id) continue;
+      if (!index.has(entry.device_id)) index.set(entry.device_id, []);
+      index.get(entry.device_id).push(id);
+    }
+    registries.set(registry, index);
+  }
+  return index.get(device) || [];
+}
+
+const isDoorContact = kind => kind === "door" || kind === "opening";
+
+// Both Add card paths start with one entity. Never infer a pairing or an action.
+function pickerField(hass, id) {
+  if (typeof id !== "string" || !/^(binary_sensor|lock)\.[a-z0-9_]+$/.test(id)) return;
+  const state = hass?.states?.[id];
+  if (!state || state.entity_id !== id || !state.attributes || state.attributes.restored ||
+      !state.state || state.state === "unknown" || state.state === "unavailable") return;
+  if (id.startsWith("lock.")) return "lock";
+  if (isDoorContact(state.attributes.device_class) && (state.state === "on" || state.state === "off")) return "contact";
+}
+
+function getEntitySuggestion(hass, id) {
+  const field = pickerField(hass, id);
+  return field ? { config: { type: "custom:" + TAG, [field]: id } } : null;
+}
+
+function pickerExample(hass, ids) {
+  for (const id of ids) {
+    const field = pickerField(hass, id);
+    if (!field) continue;
+    const entry = hass.entities?.[id], attrs = hass.states[id].attributes;
+    if (!visibleEntry(entry) || entry?.entity_category || entry?.platform === "group" ||
+        Array.isArray(entry?.capabilities?.group_entities) || Array.isArray(attrs.group_entities) ||
+        Array.isArray(attrs.entity_id)) continue;
+    return { [field]: id };
+  }
+}
+
+function suggestions(hass, config, field) {
+  const source = field === "lock" ? config.contact : config.lock;
+  const eligible = id => {
+    if (!id.startsWith(DOMAINS[field] + ".")) return false;
+    const entry = hass.entities?.[id], state = hass.states?.[id];
+    if (!visibleEntry(entry) || !state || state.state === "unavailable" ||
+        (field !== "button" && state.state === "unknown")) return false;
+    const kind = state.attributes?.device_class;
+    if (field === "contact") return isDoorContact(kind);
+    if (field === "button") return !entry?.entity_category && !["identify", "restart", "update"].includes(kind);
+    return true;
+  };
+  const same = deviceEntities(hass, source).filter(eligible);
+  return same.length || field !== "contact" ? same : Object.keys(hass.states || {}).filter(eligible);
+}
+
+function batteryReading(hass, config, field) {
+  const source = config[field];
+  if (!source) return;
+  const override = config[field + "_battery"];
+  const ids = override ? [override] : deviceEntities(hass, source);
+  const flags = [], levels = [];
+  for (const id of ids) {
+    if (!override && !visibleEntry(hass.entities[id])) continue;
+    const attrs = hass.states?.[id]?.attributes;
+    if (attrs?.device_class !== "battery") continue;
+    if (id.startsWith("binary_sensor.")) flags.push(id);
+    if (id.startsWith("sensor.") && attrs.unit_of_measurement === "%") levels.push(id);
+  }
+  // An explicit low flag is the manufacturer's threshold. Never infer which
+  // of several batteries on a device belongs to the selected entity.
+  if (flags.length > 1 || levels.length > 1 || (!flags.length && !levels.length)) return;
+  const flag = hass.states?.[flags[0]]?.state;
+  const raw = hass.states?.[levels[0]]?.state;
+  const number = typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+  const level = number >= 0 && number <= 100 ? number : undefined;
+  const hasFlag = flag === "on" || flag === "off";
+  const low = hasFlag ? flag === "on" : level !== undefined && level <= 20;
+  const id = level === undefined && (hasFlag || !levels.length) ? flags[0] : levels[0];
+  return { field, id, state: hass.states[id], low, level, known: hasFlag || level !== undefined };
+}
+
+function visibleBatteries(hass, config) {
+  if (config.battery_badge === "never") return [];
+  const rows = ["contact", "lock"].map(field => batteryReading(hass, config, field))
+    .filter(row => row && (row.low || config.battery_badge === "always"));
+  // Manufacturer warnings first, then the lowest known percentage. Unknown
+  // readings never hide a real level. Keep the order stable when tied.
+  rows.sort((a, b) => Number(b.low) - Number(a.low) || Number(b.known) - Number(a.known) ||
+    (a.level ?? Infinity) - (b.level ?? Infinity));
+  if (rows.length === 2 && rows[0].id === rows[1].id) {
+    return [{ ...rows[0], field: "sharedBattery" }];
+  }
+  return rows;
+}
+
+function batteryIcon(row) {
+  if (!row.known) return "mdi:battery-unknown";
+  if (row.level === undefined || (row.low && row.level > 20)) {
+    return row.low ? "mdi:battery-alert" : "mdi:battery";
+  }
+  // Match HA's batteryLevelIcon rounding and critical-level symbol.
+  if (row.level <= 5) return "mdi:battery-alert-variant-outline";
+  const step = Math.round(row.level / 10) * 10;
+  return step === 100 ? "mdi:battery" : "mdi:battery-" + step;
+}
+
+// Match HA's batteryStateColorProperty for percentages. A device warning
+// takes precedence even if its reported percentage still looks healthy.
+function batteryColor(row) {
+  if (row.low || row.level <= 20) return "var(--state-sensor-battery-low-color)";
+  if (row.level === undefined) return "var(--state-inactive-color)";
+  return row.level >= 70 ? "var(--state-sensor-battery-high-color)" : "var(--state-sensor-battery-medium-color)";
+}
+
+function batteryText(hass, row) {
+  if (!row.known) return language(hass).unknown;
+  return hass.formatEntityState?.(row.state) || row.state.state;
+}
+
 const INFO_ACTIONS = ["more-info", "navigate", "none"];
 const OPTIONS = ["open", "contact", "lock", "none"];
 // Home Assistant LockEntityFeature.OPEN. Unlocking alone never releases the latch.
@@ -90,7 +223,10 @@ const en = {
   door_style: "Door style", modern: "Modern", classic: "Classic", wood: "Wood", glass: "Glass", oak: "Natural oak",
   side_windows: "Side windows", both: "Both", noWindows: "None", frosted: "Frosted side windows",
   follow_sun: "Follow the sun",
-  advanced: "Advanced",
+  batteries: "Batteries", lock_badge: "Lock badge", battery_badge: "Show battery badge",
+  low: "Only when low", always: "Always", never: "Never",
+  contact_battery: "Door contact battery", lock_battery: "Lock battery",
+  lowBattery: "Low battery", sharedBattery: "Door contact and lock",
   neutral_conditions: "Show the unlocked badge in gray when",
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
@@ -127,7 +263,10 @@ const de = {
   door_style: "Türstil", modern: "Modern", classic: "Klassisch", wood: "Holz", glass: "Glas", oak: "Eiche natur",
   side_windows: "Seitenfenster", both: "Beide", noWindows: "Keine", frosted: "Seitenfenster aus Milchglas",
   follow_sun: "Sonnenstand folgen",
-  advanced: "Erweitert",
+  batteries: "Batterien", lock_badge: "Schlosssymbol", battery_badge: "Batteriesymbol anzeigen",
+  low: "Nur bei niedrigem Ladestand", always: "Immer", never: "Nie",
+  contact_battery: "Batterie des Türkontakts", lock_battery: "Batterie des Schlosses",
+  lowBattery: "Niedriger Batteriestand", sharedBattery: "Türkontakt und Schloss",
   neutral_conditions: "Entriegeltes Schloss grau anzeigen, wenn",
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
@@ -164,6 +303,13 @@ function validate(config) {
       throw new Error(field + " must be a " + domain + " entity");
     }
   }
+  for (const field of BATTERY_FIELDS) {
+    const id = config[field];
+    if (id != null && id !== "" && (typeof id !== "string" || !/^(binary_sensor|sensor)[.][a-z0-9_]+$/.test(id))) {
+      throw new Error(field + " must be a battery sensor");
+    }
+  }
+  if (!BATTERY_MODES.includes(config.battery_badge)) throw new Error("Invalid battery badge mode");
   if (!OPTIONS.includes(config.tap) || typeof config.confirm !== "boolean") throw new Error("Invalid door card options");
   if (!["right", "left"].includes(config.handle) || !["toward", "away"].includes(config.swing)) {
     throw new Error("Invalid handle position or opening direction");
@@ -228,6 +374,32 @@ const OPTION_IMAGES = (() => {
 
 // Keep the editor fields and expansion panels in HA's form.
 class NativeDoorEditor extends HTMLElement {
+  constructor() {
+    super();
+    this._pickers = new Set();
+    // Supply HA's Lit related-entity context only to our three pickers. This
+    // leaves other editors, the native search and all manual choices intact.
+    this.addEventListener("context-request", event => {
+      if (event.context !== "related") return;
+      const field = event.composedPath().find(node => node.localName === "ha-selector")?.schema?.name;
+      if (!Object.hasOwn(DOMAINS, field)) return;
+      event.stopPropagation();
+      const { callback, subscribe } = event;
+      let previous;
+      const dispose = () => this._pickers.delete(update);
+      const update = () => {
+        const ids = suggestions(this._hass, this._config, field);
+        const key = ids.join(",");
+        if (key === previous) return;
+        previous = key;
+        callback(ids.length ? { entities: new Set(ids), devices: new Set(), areas: new Set() } : undefined,
+          subscribe ? dispose : undefined);
+      };
+      if (subscribe) this._pickers.add(update);
+      update();
+    });
+  }
+  disconnectedCallback() { this._pickers.clear(); }
   setConfig(config) { this._config = normalizeConfig(config); this._sync(); }
   set hass(hass) { this._hass = hass; this._sync(); }
   connectedCallback() { this._sync(); }
@@ -242,7 +414,7 @@ class NativeDoorEditor extends HTMLElement {
         if (value.color === "oak" && old.door_style === "wood") delete value.color;
         const config = { ...this._config };
         delete config.confirm_text; // Retired card option in older dashboards.
-        for (const key of [...Object.keys(DOMAINS), ...Object.keys(DEFAULTS)]) {
+        for (const key of [...Object.keys(DOMAINS), ...BATTERY_FIELDS, ...Object.keys(DEFAULTS)]) {
           // ha-form sends every field. Keep explicit defaults and hidden preferences intact.
           if (value[key] === this._formData[key]) continue;
           if (value[key] == null || value[key] === "" ||
@@ -260,6 +432,12 @@ class NativeDoorEditor extends HTMLElement {
             (badgeTap !== this._formData.badge_tap || value.badge_path !== this._formData.badge_path)) {
           config.badge_action = { ...config.badge_action, navigation_path: value.badge_path || "" };
         }
+        if (config.contact !== old.contact) delete config.contact_battery;
+        if (config.lock !== old.lock) {
+          delete config.lock_battery;
+          delete config.button;
+          delete config.confirm;
+        }
         if (!config.lock) {
           delete config.button;
           delete config.badge_action;
@@ -274,6 +452,9 @@ class NativeDoorEditor extends HTMLElement {
         const sameDoor = config.lock === old.lock && config.contact === old.contact;
         const previousTap = tapFor(this._config);
         if (this._choosingButton && !sameDoor) tap = tapFor({ ...config, tap: previousTap });
+        // A replacement lock must never inherit an old button or silently
+        // change its opening command from a button press to lock.open.
+        if (old.button && config.lock !== old.lock && tap === "open") tap = "contact";
         const missingOpener = tap === "open" && !config.button &&
           !canOpenDirectly(this._hass.states?.[config.lock]);
         this._choosingButton = missingOpener && sameDoor && !old.button && previousTap !== "open";
@@ -294,13 +475,20 @@ class NativeDoorEditor extends HTMLElement {
     const form = this._form;
     const t = language(this._hass);
     // Let HA's ui_action selector display and reset its own default action.
-    const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
+    const data = { battery_badge: DEFAULTS.battery_badge, confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
       opening_mechanism: DEFAULTS.opening_mechanism,
       door_style: DEFAULTS.door_style, view: DEFAULTS.view, side_windows: DEFAULTS.side_windows,
       follow_sun: DEFAULTS.follow_sun, frosted: false, handle_style: DEFAULTS.handle_style, cylinder: false,
       ...this._config, tap: tapFor(this._config),
       badge_tap: this._config.badge_action?.action ?? "more-info",
       badge_path: this._config.badge_action?.navigation_path };
+    // Show discovery only in the form. Its change handler compares against
+    // this same snapshot, so unrelated edits never pin a detected entity.
+    for (const name of BATTERY_FIELDS) {
+      if (data[name] || data.battery_badge === "never") continue;
+      const reading = batteryReading(this._hass, data, name.split("_")[0]);
+      if (reading) data[name] = reading.id;
+    }
     if (data.color === DEFAULTS.color) delete data.color;
     const wood = data.door_style === "wood";
     const colorName = wood ? "oak" : DEFAULTS.color;
@@ -322,7 +510,7 @@ class NativeDoorEditor extends HTMLElement {
     if (unavailable) data.tap = "";
     form.hass = this._hass;
     const lang = this._hass.language || this._hass.locale?.language || "en";
-    const key = [lang, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor, data.view,
+    const key = [lang, data.battery_badge, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor, data.view,
       data.side_windows === "none", !!data.button, nativeOpen,
       code, showButton, offerOpen].join("/");
     if (this._schemaKey !== key) {
@@ -416,14 +604,27 @@ class NativeDoorEditor extends HTMLElement {
           ] },
         { type: "expandable", visible: configured, name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
-        { type: "expandable", visible: !!data.lock, name: "advanced", icon: "mdi:tune",
+        { type: "expandable", visible: configured, name: "batteries", icon: "mdi:battery",
+          flatten: true, schema: [
+            select("battery_badge", BATTERY_MODES),
+            ...BATTERY_FIELDS.map(name => ({
+              name, visible: data.battery_badge !== "never" && !!data[name.split("_")[0]],
+              selector: { entity: { filter: [
+                { domain: "sensor", device_class: "battery", unit_of_measurement: "%" },
+                { domain: "binary_sensor", device_class: "battery" },
+              ] } },
+            })),
+          ] },
+        { type: "expandable", visible: !!data.lock, name: "lock_badge", icon: "mdi:lock",
           flatten: true, schema: [{ name: "neutral_conditions", selector: { condition: {} } }] },
       ];
     }
-    if (this._last !== this._config || form.data?.tap !== data.tap) {
+    if (this._last !== this._config || form.data?.tap !== data.tap ||
+        BATTERY_FIELDS.some(name => form.data?.[name] !== data[name])) {
       this._formData = form.data = data;
       this._last = this._config;
     }
+    for (const update of this._pickers) update();
   }
 }
 
@@ -728,6 +929,7 @@ function applyAppearance(picture, parts, cfg) {
     parts[id].setAttribute("width", end - start + 2*overlap);
   }
   picture.style.setProperty("--badge-position", ((end-2)/2) + "%");
+  parts.batteryTarget.style.setProperty("--badge-position", ((start+2)/2) + "%");
   const inset = "translate(" + (mid-90) + " 10) scale(.9)";
   parts["pane-cut"].setAttribute("d", (left ? paneLeft : "") + (right ? paneRight : ""));
   for (const id of ["pane-cut","opening-cut"]) parts[id].setAttribute("transform",inset);
@@ -779,7 +981,7 @@ const template = document.createElement("template");
 template.innerHTML = `
 <style>
   :host { display:block }
-  ha-card { overflow:clip }
+  ha-card { overflow:clip; container:door-card / inline-size }
   .card-content { pointer-events:none }
   .surface { display:flex; justify-content:center; align-items:center }
   /* Match ha-state-control-cover. Let the graphic size an automatic row. */
@@ -789,7 +991,7 @@ template.innerHTML = `
   /* Only an explicit Sections row count gives us a definite height. */
   :host([fixed-rows]), :host([fixed-rows]) ha-card, :host([fixed-rows]) .card-content,
   :host([fixed-rows]) .surface { height:100%; box-sizing:border-box }
-  :host([fixed-rows]) .surface { container-type:size }
+  :host([fixed-rows]) ha-card, :host([fixed-rows]) .surface { container-type:size }
   :host([fixed-rows]) .picture { max-width:min(100%,100cqh) }
   svg { display:block; width:100%; height:100%; overflow:visible }
   #door { position:absolute; inset:0; touch-action:manipulation; user-select:none;
@@ -798,13 +1000,35 @@ template.innerHTML = `
   #door:focus-visible { outline:var(--ha-border-width-md) solid var(--primary-color); outline-offset:calc(-1 * var(--ha-border-width-md)) }
   /* A disabled badge must never pass its tap through to the unlatch action. */
   .badge-target { pointer-events:auto; position:absolute; left:var(--badge-position,94%); top:7%; transform:translate(-50%,-50%); display:flex }
-  #badge { display:grid; place-items:center; box-sizing:border-box; border-radius:50%;
-    width:clamp(var(--ha-space-7),17cqi,var(--ha-space-12)); aspect-ratio:1;
-    background:var(--status); color:var(--ha-color-neutral-05,#141414);
-    border:var(--ha-border-width-md) solid var(--ha-card-background,var(--card-background-color));
+  /* Scale both visible badges with the picture independently of the tap targets. */
+  /* Let the browser resolve both theme colors, including nested variables. */
+  .picture { --badge-dark:var(--ha-color-neutral-05,#141414); --badge-light:var(--ha-color-neutral-95,#f3f3f3) }
+  #badgePalette { color:var(--badge-dark); background:var(--badge-light) }
+  .door-badge { display:grid; place-items:center; box-sizing:border-box; border-radius:50%;
+    width:clamp(var(--ha-space-4),17cqi,var(--ha-space-12)); aspect-ratio:1;
+    background:var(--status); color:var(--badge-dark);
+    border:clamp(var(--ha-border-width-sm),1.5cqi,var(--ha-border-width-md)) solid var(--ha-card-background,var(--card-background-color));
     container-type:inline-size; line-height:0 }
+  .door-badge.light-icon { color:var(--badge-light) }
   /* Match the HA tile icon ratio using the circle inside the border. */
-  #badge ha-state-icon { --mdc-icon-size:calc(100cqi * 2 / 3) }
+  .door-badge ha-state-icon { --mdc-icon-size:calc(100cqi * 2 / 3) }
+  /* Keep the door visible in narrow cards and single rows. */
+  @container door-card (width < 8.25rem) or (height < 5rem) {
+    .card-content { padding:var(--ha-space-1) }
+    .badge-target {
+      top:calc(-1 * var(--ha-space-1)); left:auto; right:calc(-1 * var(--ha-space-1));
+      transform:none;
+    }
+    #batteryTarget { left:calc(-1 * var(--ha-space-1)); right:auto }
+  }
+  /* Size the native buttons against the picture, including on wide one-row
+     cards. Each corner has half the square plus one spacing unit. */
+  @container (width < 6.5rem) {
+    .badge-target {
+      --ha-icon-button-size:min(var(--ha-space-11),calc(50cqi + var(--ha-space-1)));
+      --ha-icon-button-padding-inline:0;
+    }
+  }
   .unknown svg { opacity:.4 }
   [hidden] { display:none !important }
 </style>
@@ -812,7 +1036,9 @@ template.innerHTML = `
   <div id="door" role="button"><ha-ripple></ha-ripple></div>
   <div class="card-content"><div class="surface"><div class="picture">
     ${scene}
-    <div class="badge-target"><ha-icon-button><span id="badge"><ha-state-icon aria-hidden="true"></ha-state-icon></span></ha-icon-button></div>
+    <span id="badgePalette" hidden></span>
+    <div class="badge-target"><ha-icon-button><span id="badge" class="door-badge"><ha-state-icon aria-hidden="true"></ha-state-icon></span></ha-icon-button></div>
+    <div id="batteryTarget" class="badge-target" hidden><ha-icon-button><span id="batteryBadge" class="door-badge"><ha-state-icon aria-hidden="true"></ha-state-icon></span></ha-icon-button></div>
   </div></div></div>
   <ha-alert id="setup" alert-type="info" hidden></ha-alert>
 </ha-card>`;
@@ -824,6 +1050,30 @@ const MOVING = new Set(["locking", "unlocking", "opening"]);
 const CONFIRMED = new Set(["locked", "unlocked"]);
 const activePresses = new WeakMap();
 const pressChanges = new EventTarget();
+
+// Relative luminance of a computed sRGB color, including the WCAG contrast
+// offset so we can compare the two ratios directly.
+function contrastValue(color) {
+  const rgb = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(color);
+  if (!rgb) return NaN;
+  const linear = channel => {
+    const v = channel / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.05 + 0.2126 * linear(rgb[1]) + 0.7152 * linear(rgb[2]) + 0.0722 * linear(rgb[3]);
+}
+
+function updateBadgeContrast({ badgePalette, badge, batteryBadge }) {
+  const visible = [badge, batteryBadge].filter(el => !el.closest(".badge-target").hidden);
+  if (!visible.length) return;
+  const palette = getComputedStyle(badgePalette);
+  const dark = contrastValue(palette.color), light = contrastValue(palette.backgroundColor);
+  const backgrounds = visible.map(el => contrastValue(getComputedStyle(el).backgroundColor));
+  visible.forEach((el, i) => {
+    const contrast = value => Math.max(value, backgrounds[i]) / Math.min(value, backgrounds[i]);
+    el.classList.toggle("light-icon", contrast(light) > contrast(dark));
+  });
+}
 
 function lockColor(lock) {
   if (!CONFIRMED.has(lock) && !MOVING.has(lock) && lock !== "jammed" && lock !== "open") {
@@ -875,8 +1125,12 @@ function readState(hass, config) {
 
 class NativeDoorCard extends HTMLElement {
   static getConfigElement() { return document.createElement(EDITOR); }
-  static getStubConfig() { return {}; }
-  getGridOptions() { return { columns: 6, rows: "auto", min_columns: 4, min_rows: 2 }; }
+  static getStubConfig(hass, unused, used) {
+    // Respect explicit empty lists from HA. Only scan states if neither list was supplied.
+    const first = unused ?? (used === undefined ? Object.keys(hass?.states ?? {}) : []);
+    return pickerExample(hass, first) ?? pickerExample(hass, used ?? []) ?? {};
+  }
+  getGridOptions() { return { columns: 6, rows: "auto", min_columns: 2, min_rows: 1 }; }
   getCardSize() { return Math.ceil(this.getBoundingClientRect().height / 50) || 4; }
   set layout(value) { this._layout = value; this._syncRows(); }
   get layout() { return this._layout; }
@@ -896,6 +1150,12 @@ class NativeDoorCard extends HTMLElement {
     this._parts = Object.fromEntries([...root.querySelectorAll("[id]")].map(el => [el.id, el]));
     this._card = root.querySelector("ha-card");
     this._refresh = () => this._render();
+    this._batteryButton = this._parts.batteryTarget.querySelector("ha-icon-button");
+    this._batteryButton.ariaHasPopup = "dialog";
+    this._batteryButton.addEventListener("click", event => {
+      event.stopPropagation();
+      this._showBatteries();
+    });
     this._button = root.querySelector("ha-icon-button");
     this._button.addEventListener("click", event => event.stopPropagation());
     this._button.addEventListener("keydown", event => {
@@ -939,6 +1199,7 @@ class NativeDoorCard extends HTMLElement {
   }
 
   setConfig(config) {
+    this._closeBatteries();
     this._pending = undefined;
     this._config = undefined;
     cancelAnimationFrame(this._animation);
@@ -967,13 +1228,20 @@ class NativeDoorCard extends HTMLElement {
     this._render();
   }
   set hass(value) {
+    if (!value || this._hass?.connection !== value.connection || this._hass?.user?.id !== value.user?.id) {
+      this._closeBatteries();
+    }
     if (this._hass?.user?.id !== value?.user?.id) {
       this._display = undefined;
       this._night = undefined;
       this._last = undefined;
       this._clearWarning();
     }
-    if (!value) this._stopBadgeWatch();
+    if (!value) {
+      this._stopBadgeWatch();
+      this._parts.batteryTarget.hidden = true;
+      this._batteryKey = undefined;
+    }
     if (!connected(value) || (this._pending && (this._pending.connection !== value?.connection ||
         this._pending.user !== value?.user?.id))) {
       this._pending = undefined;
@@ -983,10 +1251,21 @@ class NativeDoorCard extends HTMLElement {
   }
   connectedCallback() {
     pressChanges.addEventListener("change", this._refresh);
+    // HA applies themes as inline variables at the document, view or section.
+    // A scoped theme can change without a new entity state or dark-mode flag.
+    this._themeObserver = new MutationObserver(() => this._scheduleContrast());
+    // By card embeds the element directly without setting HA's preview flag.
+    this._inPicker = false;
+    for (let node = this; node; node = node.parentElement ?? node.getRootNode().host) {
+      if (node.localName === "hui-card-picker") this._inPicker = true;
+      this._themeObserver.observe(node, { attributes: true, attributeFilter: ["style"] });
+    }
+    this._scheduleContrast();
     this._bind();
     this._render();
   }
   disconnectedCallback() {
+    this._closeBatteries();
     this._pending = undefined;
     this._stopBadgeWatch();
     this._clearWarning();
@@ -994,7 +1273,110 @@ class NativeDoorCard extends HTMLElement {
     this._last = undefined;
     this._motion = undefined;
     cancelAnimationFrame(this._animation);
+    this._themeObserver.disconnect();
+    cancelAnimationFrame(this._contrastFrame);
+    this._contrastFrame = undefined;
     pressChanges.removeEventListener("change", this._refresh);
+  }
+
+  _scheduleContrast() {
+    if (this._contrastFrame !== undefined) return;
+    this._contrastFrame = requestAnimationFrame(() => {
+      this._contrastFrame = undefined;
+      updateBadgeContrast(this._parts);
+    });
+  }
+
+  _renderBatteries(t, online) {
+    const rows = online ? visibleBatteries(this._hass, this._config) : [];
+    const key = JSON.stringify([this._interactive(), t.batteries, this._config.battery_badge,
+      ...rows.map(row => [row.field, row.id, row.low, row.level, row.state.state])]);
+    if (this._batteryKey === key) return;
+    this._batteryKey = key;
+    this._closeBatteries();
+    const button = this._batteryButton;
+    button.parentElement.hidden = !rows.length;
+    button.inert = !rows.length || !this._interactive();
+    if (!rows.length) return;
+    const first = rows[0];
+    const badge = this._parts.batteryBadge;
+    const always = this._config.battery_badge === "always";
+    badge.style.setProperty("--status", always ? batteryColor(first) : "var(--warning-color)");
+    this._scheduleContrast();
+    badge.querySelector("ha-state-icon").icon = always ? batteryIcon(first) : "mdi:battery-alert";
+    button.label = [first.low ? t.lowBattery : t.batteries,
+      ...rows.map(row => t[row.field] + " " + batteryText(this._hass, row))].join(" · ");
+    button.setAttribute("label", button.label);
+  }
+
+  _closeBatteries() {
+    this._waitingForBatteries = undefined;
+    const dialog = this._batteryDialog;
+    if (!dialog) return;
+    this._batteryDialog = undefined;
+    dialog.open = false;
+    dialog.remove();
+  }
+
+  async _showBatteries() {
+    if (!this._interactive() || this._batteryDialog || this._waitingForBatteries) return;
+    const rows = visibleBatteries(this._hass, this._config);
+    if (!rows.length) return;
+    if (rows.length === 1) return emit(this, "hass-more-info", { entityId: rows[0].id });
+
+    // HA preloads both components with More Info after the initial render.
+    // An early tap can arrive while that import is still in flight.
+    const components = ["ha-adaptive-dialog", "ha-list-item-button"];
+    if (components.some(tag => !customElements.get(tag))) {
+      const ready = Promise.all(components.map(tag => customElements.whenDefined(tag)));
+      this._waitingForBatteries = ready;
+      await ready;
+      if (this._waitingForBatteries !== ready) return;
+      this._waitingForBatteries = undefined;
+      return this._showBatteries();
+    }
+    const t = language(this._hass);
+    const dialog = document.createElement("ha-adaptive-dialog");
+    dialog.headerTitle = this._config.battery_badge === "always" ? t.batteries : t.lowBattery;
+    dialog.width = "small";
+    dialog.allowModeChange = true;
+    let selected;
+    for (const row of rows) {
+      const { field, id, state } = row;
+      const item = document.createElement("ha-list-item-button");
+      item.headline = t[field];
+      item.tabIndex = 0;
+      const icon = document.createElement("ha-state-icon");
+      icon.slot = "start";
+      icon.stateObj = state;
+      icon.icon = batteryIcon(row);
+      if (row.low && this._config.battery_badge === "always") item.supportingText = t.lowBattery;
+      const level = document.createElement("span");
+      level.slot = "end";
+      level.textContent = batteryText(this._hass, row);
+      const arrow = document.createElement("ha-icon");
+      arrow.icon = "mdi:chevron-right";
+      arrow.slot = "end";
+      item.append(icon, level, arrow);
+      item.addEventListener("click", event => {
+        event.stopPropagation();
+        if (!dialog.open) return;
+        selected = id;
+        dialog.open = false;
+      });
+      dialog.append(item);
+    }
+    dialog.addEventListener("closed", () => {
+      if (this._batteryDialog !== dialog) return;
+      this._closeBatteries();
+      if (selected && this._interactive() &&
+          visibleBatteries(this._hass, this._config).some(row => row.id === selected)) {
+        emit(this, "hass-more-info", { entityId: selected });
+      }
+    });
+    this._batteryDialog = dialog;
+    this.shadowRoot.append(dialog);
+    dialog.open = true;
   }
 
   _stopBadgeWatch() {
@@ -1061,7 +1443,8 @@ class NativeDoorCard extends HTMLElement {
     this._bound = true;
   }
   _interactive() {
-    return this.isConnected && !!(this._config?.contact || this._config?.lock) && connected(this._hass) && !this.preview && !this.editMode;
+    return this.isConnected && !!(this._config?.contact || this._config?.lock) &&
+      connected(this._hass) && !this._inPicker && !this.preview && !this.editMode;
   }
   _toast(message) { emit(this, "hass-notification", { message }); }
   _info(field, source) {
@@ -1151,6 +1534,7 @@ class NativeDoorCard extends HTMLElement {
     const hass = this._hass, cfg = this._config, t = language(hass);
     if (!this._parts.setup.hidden) this._parts.setup.textContent = t.setup;
     const live = readState(hass, cfg);
+    this._renderBatteries(t, live.online);
     if (this._badgeRule || this._badgeWatch) this._syncBadgeWatch(live);
     const neutral = this._badgeWatch?.neutral === true;
     // Keep only the presentation across reconnects. Actions always read live HA state.
@@ -1206,6 +1590,7 @@ class NativeDoorCard extends HTMLElement {
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
       conflict || locking ? "var(--disabled-color)" :
       neutral ? "var(--state-inactive-color)" : lockColor(s.lock));
+    this._scheduleContrast();
     const canTap = interactive && (s.contact === "on" ? hasInfoAction(cfg.open_action, cfg.contact) :
       cfg.tap === "open" ? !busy && (s.canPress ||
         (s.protectedLock && s.known && CONFIRMED.has(s.lock))) : cfg.tap !== "none" && !!cfg[cfg.tap]);
@@ -1277,6 +1662,6 @@ if (!customElements.get(EDITOR)) customElements.define(EDITOR, NativeDoorEditor)
 if (!customElements.get(TAG)) customElements.define(TAG, NativeDoorCard);
 window.customCards ??= [];
 if (!window.customCards.some(card => card.type === TAG)) {
-  window.customCards.push({ type: TAG, name: "Native Door Card", preview: true,
-    description: "Show a door contact, a smart lock or both. Tap the lock badge for controls." });
+  window.customCards.push({ type: TAG, name: "Native Door Card", preview: true, getEntitySuggestion,
+    description: "Show a door contact, opening sensor or smart lock. Tap the lock badge for controls." });
 }

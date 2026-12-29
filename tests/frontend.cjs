@@ -8,7 +8,17 @@ const root=require("node:path").resolve(process.argv[2]);
 (async()=>{
 const src=`
 import './components/ha-card';
+import {generateCardSuggestions} from './panels/lovelace/card-suggestions';
+import {getCardStubConfig} from './panels/lovelace/editor/get-card-stub-config';
+import {tryCreateCardElement} from './panels/lovelace/create-element/create-card-element';
+Object.assign(window,{generateCardSuggestions,getCardStubConfig,tryCreateCardElement});
+import {batteryLevelIcon} from './common/entity/battery_icon';
+import {batteryStateColorProperty} from './common/entity/color/battery_color';
+window.batteryStateColorProperty=batteryStateColorProperty;
+window.batteryLevelIcon=batteryLevelIcon;
 import './components/ha-alert';
+import './components/ha-adaptive-dialog';
+import './components/item/ha-list-item-button';
 import './components/ha-selector/ha-selector-select';
 import './components/ha-selector/ha-selector-boolean';
 import './components/ha-selector/ha-selector-condition';
@@ -65,7 +75,7 @@ w.eval(fs.readFileSync(require.resolve('../native-door-card.js'),'utf8'));
 const hass={language:'de',states:{'lock.test':{entity_id:'lock.test',attributes:{friendly_name:"Haustür"},state:'locked'},'binary_sensor.test':{state:'off'},'button.test':{state:'unknown'}},callService(...args){calls.push(args)},user:{id:"test"}};
 // Supply the same Lit contexts as the HA shell to the real condition picker.
 const i18n={translationMetadata:{translations:{de:{isRTL:false}}},language:'de',locale:{language:'de'},localize:key=>key,loadFragmentTranslation:async()=>{},loadBackendTranslation:async()=>{}};
-Object.assign(hass,i18n,{devices:{},areas:{},entities:{},config:{time_zone:"Europe/Berlin"}});
+Object.assign(hass,i18n,{auth:{},devices:{},areas:{},entities:{},config:{time_zone:"Europe/Berlin"}});
 const providers=new Map(Object.entries({
   internationalizationContext:i18n,configContext:hass,statesContext:hass.states,
   areasContext:{},devicesContext:{},entitiesContext:{},conditionDescriptionsContext:{},
@@ -75,10 +85,34 @@ d.addEventListener("context-request",ev=>{
 });
 const cfg={contact:'binary_sensor.test',lock:'lock.test',button:'button.test'};
 let calls=[],dialogs=[],details=[];
-const card=d.createElement('native-door-card');card.setConfig(cfg);card.hass=hass;
 d.body.addEventListener('hass-action',e=>w.handleAction(e.composedPath()[0],hass,e.detail.config,e.detail.action));
 d.body.addEventListener('show-dialog',e=>dialogs.push(e.detail.dialogParams));
 d.body.addEventListener('hass-more-info',e=>details.push(e.detail.entityId));
+// Run both dashboard entry points through the actual HA picker helpers.
+const type='custom:native-door-card';
+const pickerHass={...hass,states:{...hass.states,
+  [cfg.contact]:{entity_id:cfg.contact,state:'on',attributes:{device_class:'door'}},
+  [cfg.button]:{entity_id:cfg.button,state:'2026-01-01',attributes:{}}
+}};
+for(const field of ['contact','lock']){
+  const id=cfg[field], expected={type,[field]:id};
+  const stub=await w.getCardStubConfig(pickerHass,type,[id],[]);
+  assert.deepEqual({...stub},expected);
+  const {custom}=w.generateCardSuggestions(pickerHass,id);
+  assert.equal(custom.length,1);
+  assert.deepEqual({...custom[0].config},expected);
+  const picked=w.tryCreateCardElement(custom[0].config);
+  picked.hass=pickerHass;
+  d.body.append(picked);
+  picked.shadowRoot.querySelector('#door').click();
+  assert.deepEqual(details,[id]);
+  assert(!calls.length&&!dialogs.length);
+  details.length=0;
+  picked.remove();
+}
+assert.equal(w.generateCardSuggestions(pickerHass,cfg.button).custom.length,0);
+console.log("HA By card and By entity discovery OK");
+const card=d.createElement('native-door-card');card.setConfig(cfg);card.hass=hass;
 d.body.append(card);
 const door=card.shadowRoot.querySelector('#door'), badge=card.shadowRoot.querySelector('ha-icon-button');
 const delay=(ms=10)=>new Promise(r=>setTimeout(r,ms));
@@ -176,7 +210,7 @@ const refreshFeature=async flags=>{
 };
 const interaction=name=>[...section("interactions").shadowRoot.querySelector("ha-form").shadowRoot.querySelectorAll("ha-selector")].find(el=>el.schema.name===name);
 await refreshFeature(0);
-assert(section('advanced'));
+assert(section('lock_badge'));
 assert.equal(form.shadowRoot.querySelectorAll('ha-selector').length,2);
 assert(!interaction('button'));
 await change(interaction('tap'),'open');
@@ -190,17 +224,17 @@ assert.equal(form.data.tap,'open');
 assert.equal(interaction('button').value,cfg.button);
 assert(interaction('confirm'));
 await refreshFeature(1);
-assert(section('advanced'));
+assert(section('lock_badge'));
 assert.equal(interaction('button').value,cfg.button);
 await change(interaction('tap'),'contact');
 assert.equal(updated.tap,'contact');
 assert.equal(interaction('button').value,cfg.button);
-assert(!('advanced' in updated));
+assert(!('lock_badge' in updated));
 await change(interaction('tap'),'open');
 await change(interaction('confirm'),false);
 assert.equal(updated.confirm,false);
 await change(interaction('button'),undefined);
-assert(!updated.button && !('advanced' in updated));
+assert(!updated.button && !('lock_badge' in updated));
 assert(!interaction('button'));
 assert.equal(updated.tap,'open');
 assert.equal(form.data.confirm,true);
@@ -366,7 +400,7 @@ assert(!card.shadowRoot.querySelector("ha-alert").hidden);
 assert(card.shadowRoot.querySelector("ha-alert").shadowRoot);
 await change(primary()[1],nativeLock);
 assert.equal(updated.lock,nativeLock);
-assert.deepEqual(panels(),["appearance","interactions","advanced"]);
+assert.deepEqual(panels(),["appearance","interactions","batteries","lock_badge"]);
 assert.equal(form.data.tap,"lock");
 assert(!appearance('opening_mechanism'));assert(!appearance('swing'));
 assert.equal(field('interactions',0).label,'Tür antippen');
@@ -382,7 +416,7 @@ assert.deepEqual(details.slice(previousDetails),[nativeLock,nativeLock]);
 assert.equal(dialogs.length,previousDialogs);
 await change(primary()[0],cfg.contact);
 assert.equal(form.data.tap,"contact");
-assert.deepEqual(panels(),["appearance","interactions","advanced"]);
+assert.deepEqual(panels(),["appearance","interactions","batteries","lock_badge"]);
 assert(appearance('opening_mechanism'));assert(appearance('swing'));
 await change(field('interactions',0),'open');
 await change(field('interactions',1),false);
@@ -390,19 +424,19 @@ await change(field('interactions',4),'lock');
 assert.equal(updated.confirm,false);
 assert.equal(updated.badge_action.action,'lock');
 await change(primary()[0],undefined);
-assert.deepEqual(panels(),["appearance","interactions","advanced"]);
+assert.deepEqual(panels(),["appearance","interactions","batteries","lock_badge"]);
 assert(!appearance('opening_mechanism'));assert(!appearance('swing'));assert(!updated.confirm && !updated.badge_action && !updated.contact);
 assert.equal(form.data.tap,'lock');
 assert.equal(form.data.badge_tap,'more-info');
 assert.equal(calls.length,4);
 assert(!appearance("neutral_conditions"));
-const advanced=section("advanced").shadowRoot.querySelector("ha-expansion-panel");
-assert.equal(advanced.expanded,false);
-assert.equal(advanced.querySelector('[slot="header"]').textContent.trim(),"Erweitert");
-advanced.expanded=true;
+const lockPanel=section("lock_badge").shadowRoot.querySelector("ha-expansion-panel");
+assert.equal(lockPanel.expanded,false);
+assert.equal(lockPanel.querySelector('[slot="header"]').textContent.trim(),"Schlosssymbol");
+lockPanel.expanded=true;
 await delay(30);
-assert(!advanced.querySelector("ha-form").shadowRoot.querySelector("ha-form-constant"));
-const conditionField=()=>field("advanced",0).shadowRoot.querySelector("ha-selector-condition");
+assert(!lockPanel.querySelector("ha-form").shadowRoot.querySelector("ha-form-constant"));
+const conditionField=()=>field("lock_badge",0).shadowRoot.querySelector("ha-selector-condition");
 const nativeConditions=()=>conditionField().shadowRoot.querySelector("ha-automation-condition");
 const conditionIntro=()=>conditionField().shadowRoot.querySelector("label");
 assert.equal(conditionIntro().textContent,"Entriegeltes Schloss grau anzeigen, wenn");
@@ -427,7 +461,7 @@ const jinja=templateInput.shadowRoot.querySelector("ha-selector-template").shado
 assert.equal(jinja.getAttribute("mode"),"jinja2");
 assert(jinja.hasTest);
 assert(jinja.shadowRoot.querySelector(".cm-content"));
-assert(!("advanced" in updated));
+assert(!("lock_badge" in updated));
 jinja.codemirror.dispatch({changes:{from:0,insert:rules[0].value_template}});
 await delay(60);
 assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
@@ -446,9 +480,9 @@ assert(conditionEditor().querySelector("ha-yaml-editor"));
 await toggleYaml();
 assert(conditionEditor().querySelector("ha-automation-condition-template"));
 assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
-assert(advanced.expanded);
+assert(lockPanel.expanded);
 assert.equal(conditionIntro().textContent,"Entriegeltes Schloss grau anzeigen, wenn");
-console.log("HA Advanced conditions, Jinja code editor and per-condition YAML toggle OK");
+console.log("HA lock badge conditions, Jinja code editor and per-condition YAML toggle OK");
 await change(appearance("view"),"outside");
 assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
 const configured={...cfg,view:"inside",handle:"right",handle_style:"knob",other_handle:"lever",
@@ -485,10 +519,122 @@ const {view,neutral_conditions,...remaining}=configured;
 assert.deepEqual(snapshot(),remaining);
 editor.setConfig({contact:cfg.contact});
 await delay(40);
-assert.deepEqual(panels(),["appearance","interactions"]);
-assert(!section("advanced"));
+assert.deepEqual(panels(),["appearance","interactions","batteries"]);
+assert(!section("lock_badge"));
 assert.equal(calls.length,4);
 console.log("HA native condition selector, nested event, unrelated edit and clearing OK");
 console.log("HA empty setup, lock-only controls, panel ordering and safe contact removal OK");
+const batteryPanel=()=>section("batteries").shadowRoot.querySelector("ha-expansion-panel");
+batteryPanel().expanded=true;
+await delay(30);
+assert.equal(batteryPanel().querySelector('[slot="header"]').textContent.trim(),"Batterien");
+assert.equal(field("batteries",0).value,"low");
+assert.equal(field("batteries",1).schema.name,"contact_battery");
+assert(!field("batteries",2));
+editor.setConfig({...cfg,contact_battery:"sensor.a",lock_battery:"sensor.b",neutral_conditions:rules});
+await delay(40);
+assert.equal(field("batteries",2).schema.name,"lock_battery");
+assert(!batteryPanel().querySelector("p"));
+assert.deepEqual(Array.from(field("batteries",0).schema.selector.select.options,x=>x.value),["low","always","never"]);
+await change(field("batteries",0),"never");
+assert(!field("batteries",1));assert(!batteryPanel().querySelector("p"));
+assert.equal(updated.battery_badge,"never");
+assert.equal(updated.contact_battery,"sensor.a");assert.equal(updated.lock_battery,"sensor.b");
+await change(appearance("view"),"outside");
+await change(field("batteries",0),"always");
+assert.equal(updated.battery_badge,"always");
+assert.equal(field("batteries",1).value,"sensor.a");assert.equal(field("batteries",2).value,"sensor.b");
+assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
+await change(field("batteries",0),"low");
+assert(!("battery_badge" in updated));assert(!("batteries" in updated));
+assert.equal(updated.view,"outside");
+console.log("HA battery visibility dropdown, hidden overrides and lock badge conditions OK");
+// Exercise the real HA dialog, list rows, badge and native More Info event.
+w.HTMLElement.prototype.getAnimations=()=>[];
+w.HTMLElement.prototype.animate=()=>({finished:Promise.resolve(),cancel(){},addEventListener(){}});
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
+const batteryCard=d.createElement("native-door-card");
+batteryCard.layout="grid";
+const smallest={...cfg,grid_options:{columns:2,rows:1}};
+batteryCard.setConfig(smallest);
+assert(batteryCard.hasAttribute("fixed-rows"));
+const batteryHass={...hass,states:{...hass.states},entities:{},formatEntityState:s=>s.state+" %"};
+for(const [field,level] of [["contact","12"],["lock","96"]]){
+  const id="sensor."+field;
+  batteryHass.entities[cfg[field]]={device_id:field};
+  batteryHass.entities[id]={device_id:field};
+  batteryHass.states[id]={entity_id:id,state:level,attributes:{device_class:"battery",unit_of_measurement:"%"}};
+}
+editor.setConfig(cfg);
+editor.hass=batteryHass;await delay(40);
+assert.equal(field("batteries",1).value,"sensor.contact");
+assert.equal(field("batteries",2).value,"sensor.lock");
+await change(field("batteries",0),"always");
+assert(!("lock_battery" in updated || "contact_battery" in updated));
+await change(field("batteries",1),"sensor.lock");
+assert.equal(updated.contact_battery,"sensor.lock");
+assert(!("lock_battery" in updated));
+await change(field("batteries",1),undefined);
+assert.equal(field("batteries",1).value,"sensor.contact");
+assert(!("contact_battery" in updated));
+await change(field("batteries",2),undefined);
+assert.equal(field("batteries",2).value,"sensor.lock");
+assert(!("lock_battery" in updated));
+console.log("HA native form shows discovered batteries and restores them on clear without pinning IDs");
+batteryCard.hass=batteryHass;d.body.append(batteryCard);await delay();
+const batteryButton=batteryCard.shadowRoot.querySelector("#batteryTarget ha-icon-button");
+assert(!batteryButton.parentElement.hidden);
+for(const grid_options of [{columns:6,rows:"auto"},smallest.grid_options]){
+  batteryCard.setConfig({...cfg,grid_options});
+  assert.equal(batteryCard.hasAttribute("fixed-rows"),grid_options.rows===1);
+  assert.equal(batteryCard.shadowRoot.querySelector("#batteryTarget ha-icon-button"),batteryButton);
+}
+batteryButton.click();assert.equal(details.at(-1),"sensor.contact");
+batteryHass.states["sensor.lock"].state="16";batteryCard.hass=batteryHass;
+for(const mobile of [false,true]){
+  w.matchMedia=query=>({matches:mobile&&query.includes("max-width"),addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}});
+  batteryButton.click();await delay(60);
+  const chooser=batteryCard.shadowRoot.querySelector("ha-adaptive-dialog");
+  assert.equal(chooser.mode,mobile?"bottom-sheet":"dialog");
+  assert.equal(chooser.children.length,2);
+  assert.equal(chooser.firstElementChild.textContent,"12 %");
+  assert.equal(chooser.lastElementChild.textContent,"16 %");
+  const count=details.length;
+  chooser.lastElementChild.activate();await delay(30);
+  assert(!chooser.open);
+  // jsdom has no transition engine. Finish the Web Awesome hide animation.
+  if(chooser.isConnected){
+    const sheet=chooser.shadowRoot.querySelector(mobile?"ha-bottom-sheet":"ha-dialog");
+    sheet.shadowRoot.querySelector(mobile?"wa-drawer":"wa-dialog").dispatchEvent(new w.Event("wa-after-hide"));
+  }
+  assert(!chooser.isConnected);assert.equal(details.length,count+1);assert.equal(details.at(-1),"sensor.lock");
+}
+batteryHass.states["sensor.lock"].state="80";batteryHass.states["sensor.contact"].state="81";
+batteryCard.hass=batteryHass;assert(batteryButton.parentElement.hidden);
+assert.equal(calls.length,4);
+batteryCard.setConfig({...cfg,battery_badge:"always"});
+assert(!batteryButton.parentElement.hidden);
+for(const value of [0,5,6,10,15,20,20.1,35,45,65,69.9,70,75,90,95,96,100]){
+  batteryHass.states["sensor.contact"].state="100";
+  batteryHass.states["sensor.lock"].state=String(value);
+  batteryCard.hass=batteryHass;
+  assert.equal(batteryButton.querySelector("ha-state-icon").icon,w.batteryLevelIcon(value));
+  assert.equal(batteryCard.shadowRoot.querySelector("#batteryBadge").style.getPropertyValue("--status"),
+    "var("+w.batteryStateColorProperty(String(value))+")");
+}
+batteryHass.states["sensor.lock"].state="5";batteryCard.hass=batteryHass;
+batteryButton.click();await delay(60);
+const both=batteryCard.shadowRoot.querySelector("ha-adaptive-dialog");
+assert.equal(both.headerTitle,"Batterien");
+assert.equal(both.firstElementChild.headline,"Schloss");
+assert.equal(both.firstElementChild.supportingText,"Niedriger Batteriestand");
+assert.equal(both.firstElementChild.textContent,"5 %");
+assert.equal(both.lastElementChild.textContent,"100 %");
+batteryCard.setConfig({...cfg,battery_badge:"never"});
+assert(!both.isConnected&&batteryButton.parentElement.hidden);
+assert.equal(calls.length,4);
+console.log("HA native battery icons, priority and visibility modes OK");
+console.log("HA battery More Info, desktop dialog, mobile bottom sheet and recovery OK");
 w.close()
 })().catch(err=>{console.error(err);process.exit(1)});
