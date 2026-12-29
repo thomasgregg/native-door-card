@@ -8,7 +8,7 @@
 [![Tests](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-<img src="docs/images/entrance.webp" alt="Modern anthracite door, sage Classic with a frosted side window, natural oak Wood with a knob, and a blue Glass door." width="100%">
+<img src="docs/images/entrance.webp" alt="Did I lock the door? Classic, wood, glass and modern doors with different side windows and open and closed states. Badges show which doors are locked." width="100%">
 
 </div>
 
