@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.4.3
+ * Native Entrance Card · 0.4.4
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -80,7 +80,6 @@ const en = {
   interactions: "Interactions", tap: "Tap a closed door", open_action: "Tap an open door",
   hold_action: "Hold the door", badge_tap: "Tap the lock badge", badge_hold_action: "Hold the lock badge",
   lockDoor: "Lock door", "more-info": "More info", navigate: "Navigate", badge_path: "Navigation path",
-  lockHelp: "Only locks a closed door. Tapping again never unlocks it.",
   holdInfo: "Hold for more info", locking: "Locking", lockFailed: "Could not lock the door. Check the lock.",
   lockCode: "Use the lock controls to enter your code.",
   open: "Open door", none: "No action", confirm: "Confirm before opening",
@@ -118,7 +117,6 @@ const de = {
   interactions: "Interaktionen", tap: "Geschlossene Tür antippen", open_action: "Offene Tür antippen",
   hold_action: "Tür gedrückt halten", badge_tap: "Schlosssymbol antippen", badge_hold_action: "Schlosssymbol gedrückt halten",
   lockDoor: "Tür abschließen", "more-info": "Weitere Informationen", navigate: "Navigieren", badge_path: "Navigationspfad",
-  lockHelp: "Nur bei geschlossener Tür. Erneutes Tippen entriegelt sie nicht.",
   holdInfo: "Für Details gedrückt halten", locking: "Wird verriegelt", lockFailed: "Tür konnte nicht abgeschlossen werden. Bitte Schloss prüfen.",
   lockCode: "Gib den Code in den Schlossdetails ein.",
   open: "Tür öffnen", none: "Keine Aktion", confirm: "Öffnen bestätigen",
@@ -228,7 +226,7 @@ const OPTION_IMAGES = (() => {
   };
 })();
 
-// All spacing, fields and expansion panels in the editor belong to ha-form.
+// Keep the editor fields and expansion panels in HA's form.
 class EntranceEditor extends HTMLElement {
   setConfig(config) { this._config = normalizeConfig(config); this._sync(); }
   set hass(hass) { this._hass = hass; this._sync(); }
@@ -374,11 +372,19 @@ class EntranceEditor extends HTMLElement {
         }
         if (data.badge_tap === "lock") actions.push(action("badge_hold_action", "lock"));
       }
-      form.computeLabel = field => field.name === "tap" && !data.contact ? t.tapDoor : t[field.name] || field.name;
+      // Match the Map card's intro. The selector supplies the secondary color and
+      // its own label margin, so only add the space before the condition controls.
+      const conditionLabel = document.createElement("span");
+      conditionLabel.textContent = t.neutral_conditions;
+      conditionLabel.style.display = "block";
+      conditionLabel.style.fontWeight = "var(--ha-font-weight-normal)";
+      conditionLabel.style.paddingBlockEnd = "var(--ha-space-3)";
+      form.computeLabel = field => {
+        if (field.name === "neutral_conditions") return conditionLabel;
+        return field.name === "tap" && !data.contact ? t.tapDoor : t[field.name] || field.name;
+      };
       form.computeHelper = field => {
-        if (field.name === "badge_tap" && data.badge_tap === "lock") {
-          return code ? t.lockCode : t.lockHelp;
-        }
+        if (field.name === "badge_tap" && data.badge_tap === "lock" && code) return t.lockCode;
         if (field.name === "tap" && unavailable) return code ? t.code : t.noButton;
         if (field.name === "button") {
           if (code) return t.code;
