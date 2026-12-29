@@ -12,28 +12,49 @@
 
 </div>
 
-**Native Entrance Card** shows your front door on your Home Assistant dashboard. The door on screen swings open and closed with your contact sensor. A separate badge shows your smart lock’s status. Use either one on its own or pair them to spot a door that’s **closed but still unlocked**.
+**A closed door can still be unlocked.** Native Entrance Card shows both states together on your Home Assistant dashboard. The door follows your contact sensor as it opens and closes. The badge updates independently when you lock or unlock it.
 
-With both connected, you can set up one-tap locking from the badge. If your lock supports unlatching or you have an unlatch button, you can also tap the door to let someone in. Confirmation is on by default.
+Use a contact sensor, a smart lock or both. With both connected, you can set up one-tap locking from the badge. With a compatible lock or an unlatch button, you can also tap the door to let someone in. Home Assistant asks for confirmation by default.
 
-**Make it look like your door.** Choose the style, color, windows, handle and swing direction in the visual editor. Let the scenery follow sunrise and sunset. No YAML required.
+Choose the door style, windows, handle and opening direction in the visual editor. The preview updates as you make changes. No YAML required.
 
 <div align="center">
 
-[Installation](#installation) · [Setup](#set-up-your-door) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
+[Setup](#set-up-your-door) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
 
 </div>
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Installation
 
-- **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.4` as a JavaScript module. Change `v` to match the file whenever you update it.
+[![Open Native Entrance Card in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=thomasgregg&repository=native-entrance-card&category=plugin)
 
-Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
+Open the link as a Home Assistant administrator. If prompted, connect GitHub and add the repository as a **Dashboard** plugin. Install **Native Entrance Card** and reload your dashboard.
+
+You can also go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-entrance-card`. On older installations with HACS, add the same URL as a custom dashboard repository.
+
+<details>
+<summary>Manual installation</summary>
+
+Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=1.0.0` as a JavaScript module. Change the version in the URL when you update the file.
+
+</details>
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Set up your door
 
-Add **Native Entrance Card** in the visual editor. Select **Door contact**, **Lock** or both. The editor shows the options available for your selection.
+Edit a dashboard, choose **Add card** and search for **Native Entrance Card**. Select **Door contact**, **Lock** or both. The editor shows the options available for your selection.
+
+<details>
+<summary>See the visual editor</summary>
+
+Under **Appearance**, choose a style and switch between inside and outside views. Select a contact to see the hinge and opening options.
+
+<img src="https://github.com/user-attachments/assets/c9941ef9-d3f2-48ad-aa63-ffd08052e95f" alt="Home Assistant Appearance editor showing the four door styles, door color, viewing side, mechanism and opening direction." width="374">
+
+</details>
 
 | Setup | What you see | Default tap on the door |
 | --- | --- | --- |
@@ -250,6 +271,16 @@ hold_action:
 ```
 
 Older configurations using `tap: lock.open` continue to target the lock directly. For new cards, use `tap: open` without a `button` for the same behavior.
+
+## Compatibility and troubleshooting
+
+Tested with Home Assistant 2026.12.4. The editor supports English and German and falls back to English for other languages.
+
+- **Card missing after installation?** Reload the dashboard and check that the JavaScript module appears only once under **Settings → Dashboards → Resources**. If you manage resources in YAML, use the URL shown by the installer.
+- **The badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
+- **Cannot release the latch?** Check the contact and lock states, then verify that the lock supports `lock.open` or select an unlatch button. If a PIN is required, use the Home Assistant lock controls.
+
+If the problem continues, [open an issue](https://github.com/thomasgregg/native-entrance-card/issues/new) with your Home Assistant and card versions, steps to reproduce and a configuration with private details removed.
 
 ## Development
 

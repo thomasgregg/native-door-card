@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.4.4
+ * Native Entrance Card · 1.0.0
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
