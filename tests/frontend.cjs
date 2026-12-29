@@ -1,6 +1,6 @@
 // Use a local Home Assistant frontend checkout with its dependencies installed.
 // Exercise the real form, selector wrappers, button and action dispatcher.
-// Split chunks (picker interiors and dialog rendering) stay outside this DOM test.
+// Include HA’s actual select boxes and switches. Other lazy picker chunks stay outside this DOM test.
 const {JSDOM}=require("jsdom");
 const esbuild=require("esbuild");
 if(!process.argv[2]) throw Error("Pass the HA frontend directory as the first argument");
@@ -8,6 +8,9 @@ const root=require("node:path").resolve(process.argv[2]);
 (async()=>{
 const src=`
 import './components/ha-card';
+import './components/ha-alert';
+import './components/ha-selector/ha-selector-select';
+import './components/ha-selector/ha-selector-boolean';
 import './components/ha-form/ha-form';
 import './components/ha-form/ha-form-expandable';
 import './components/ha-icon-button';
@@ -20,6 +23,19 @@ window.handleAction=handleAction;
 const bundle=await esbuild.build({stdin:{contents:src,resolveDir:root+'/src',loader:'ts'},bundle:true,tsconfig:root+'/tsconfig.json',format:'iife',target:'es2022',write:false,conditions:['ha-source'],logLimit:5,
 define:{__STATIC_PATH__:'"/static/"',__DEV__:'false',__DEMO__:'false',__BUILD__:'"latest"',__VERSION__:'"2026.12"'},
 plugins:[{name:'no-split',setup(build){
+ // jsdom has no IndexedDB. Keep HA's actual icon lookup and SVG rendering.
+ build.onResolve({filter:/^idb-keyval$/},args=>args.importer.endsWith("/data/iconsets.ts")?
+   {path:"memory",namespace:"icon-cache"}:undefined);
+ build.onLoad({filter:/.*/,namespace:"icon-cache"},()=>({contents:`
+   export const createStore=()=>{
+     const data=new Map();
+     return (mode,run)=>run({get:k=>data.get(k),put:(v,k)=>data.set(k,v),clear:()=>data.clear()});
+   };
+   export const get=(k,s)=>s("readonly",db=>db.get(k));
+   export const set=(k,v,s)=>s("readwrite",db=>db.put(v,k));
+   export const clear=s=>s("readwrite",db=>db.clear());
+   export const promisifyRequest=async value=>value;
+ `}));
  build.onResolve({filter:/.*/},args=>args.kind==='dynamic-import'?{path:'stub',namespace:'lazy'}:null);
  build.onLoad({filter:/.*/,namespace:'lazy'},()=>({contents:'export default {}'}));}}]});
 const fs=require('fs'), assert=require('node:assert/strict');
@@ -31,7 +47,7 @@ w.ResizeObserver=w.IntersectionObserver=class{observe(){} unobserve(){} disconne
 const mdi=require(require.resolve("@mdi/js",{paths:[root]}));
 w.fetch=async url=>{
   assert.match(url,/^\/static\/mdi\//);
-  return {json:async()=>({lock:mdi.mdiLock,"lock-alert":mdi.mdiLockAlert,"lock-clock":mdi.mdiLockClock})};
+  return {json:async()=>({lock:mdi.mdiLock,"lock-alert":mdi.mdiLockAlert,"lock-clock":mdi.mdiLockClock,"lock-question":mdi.mdiLockQuestion,"lock-open-variant":mdi.mdiLockOpenVariant})};
 };
 w.CSS={supports:()=>false,escape:s=>s};
 Object.assign(w.ElementInternals.prototype,{setValidity(){}, setFormValue(){}, validity:{valid:true}, checkValidity(){return true},reportValidity(){return true}});
@@ -54,6 +70,22 @@ assert(badge.shadowRoot);
 const stateIcon=badge.querySelector("ha-state-icon");
 assert(stateIcon.shadowRoot);
 assert.equal(stateIcon.stateObj,hass.states[cfg.lock]);
+// Check the actual HA icon path, including recovery of an entity icon override.
+const originalLock=hass.states[cfg.lock];
+const badgePath=()=>stateIcon.shadowRoot.querySelector("ha-icon")?.shadowRoot
+  .querySelector("ha-svg-icon")?.shadowRoot.querySelector("path")?.getAttribute("d");
+assert(mdi.mdiLockQuestion);
+for(const state of ["unavailable","unknown",null,"unlocked"]){
+  if(state===null) delete hass.states[cfg.lock];
+  else hass.states[cfg.lock]={...originalLock,state,attributes:{...originalLock.attributes,icon:"mdi:lock-open-variant"}};
+  card.hass=hass;await delay();
+  assert.equal(badgePath(),state==="unlocked"?mdi.mdiLockOpenVariant:mdi.mdiLockQuestion);
+}
+hass.states[cfg.lock]=originalLock;card.hass=hass;await delay();
+assert.equal(stateIcon.icon,undefined);
+assert.equal(stateIcon.stateObj,originalLock);
+assert.equal(calls.length,0);
+console.log("HA lock question SVG, missing entity and icon recovery OK");
 card.preview=true;await delay();
 assert(badge.inert);assert(!badge.disabled);
 assert(!badge.shadowRoot.querySelector("ha-button").disabled);
@@ -85,11 +117,12 @@ const editor=card.constructor.getConfigElement();
 editor.hass=hass;editor.setConfig(cfg);d.body.append(editor);await delay(50);
 const form=editor.querySelector('ha-form');
 const fields=form.shadowRoot.querySelectorAll('ha-selector');
-assert.equal(fields.length,3);
+assert.equal(fields.length,2);
 assert.equal(fields[0].label,'Türkontakt');
-const exp=form.shadowRoot.querySelector('ha-form-expandable');
+const section=name=>[...form.shadowRoot.querySelectorAll('ha-form-expandable')].find(x=>x.schema.name===name);
+const exp=section('interactions');
 assert(exp);
-assert.deepEqual(Array.from(exp.schema.schema,x=>x.name),["tap","confirm","open_action","hold_action","badge_tap"]);
+assert.deepEqual(Array.from(exp.schema.schema,x=>x.name),["tap","button","confirm","open_action","hold_action","badge_tap"]);
 assert.equal(form.data.confirm,true);
 console.log('Native HA form fields:',[...fields].map(x=>x.label),exp.schema.schema.map(x=>x.name));
 let updated;
@@ -106,28 +139,138 @@ const choices=()=>Array.from(form.schema.find(s=>s.name==="interactions").schema
 assert.deepEqual(choices(),["Tür öffnen","Details zum Türkontakt","Details zum Schloss","Keine Aktion"]);
 editor.setConfig({contact:cfg.contact,lock:nativeLock});await delay(40);
 assert.equal(choices()[0],"Tür öffnen");
-const section=name=>[...form.shadowRoot.querySelectorAll('ha-form-expandable')].find(x=>x.schema.name===name);
 const field=(panel,index)=>section(panel).shadowRoot.querySelector('ha-form').shadowRoot.querySelectorAll('ha-selector')[index];
 const change=async(el,value)=>{
   el.dispatchEvent(new w.CustomEvent('value-changed',{detail:{value},bubbles:true,composed:true}));
   await delay(30);
 };
 assert.equal(form.data.tap,'contact');
-assert.equal(field('appearance',0).label,'Türfarbe');
-assert(!field('appearance',0).helper);
-const palette=field('appearance',0).selector.ui_color;
+assert.equal(form.shadowRoot.querySelectorAll('ha-selector').length,2);
+const appearancePanel=section('appearance');
+const interactionsPanel=section('interactions');
+const refreshFeature=async flags=>{
+  hass.states[nativeLock].attributes.supported_features=flags;
+  editor.hass={...hass};
+  await delay(40);
+  assert.equal(appearancePanel,section('appearance'));
+  assert.equal(interactionsPanel,section('interactions'));
+};
+const interaction=name=>[...section("interactions").shadowRoot.querySelector("ha-form").shadowRoot.querySelectorAll("ha-selector")].find(el=>el.schema.name===name);
+await refreshFeature(0);
+assert(!section('advanced'));
+assert.equal(form.shadowRoot.querySelectorAll('ha-selector').length,2);
+assert(!interaction('button'));
+await change(interaction('tap'),'open');
+assert.equal(interaction('button').label,'Taste zum Öffnen');
+assert(interaction('button').required);
+assert(!interaction('confirm'));
+assert(!updated.tap);
+await change(interaction('button'),cfg.button);
+assert.equal(updated.button,cfg.button);
+assert.equal(form.data.tap,'open');
+assert.equal(interaction('button').value,cfg.button);
+assert(interaction('confirm'));
+await refreshFeature(1);
+assert(!section('advanced'));
+assert.equal(interaction('button').value,cfg.button);
+await change(interaction('tap'),'contact');
+assert.equal(updated.tap,'contact');
+assert.equal(interaction('button').value,cfg.button);
+assert(!('advanced' in updated));
+await change(interaction('tap'),'open');
+await change(interaction('confirm'),false);
+assert.equal(updated.confirm,false);
+await change(interaction('button'),undefined);
+assert(!updated.button && !('advanced' in updated));
+assert(!interaction('button'));
+assert.equal(updated.tap,'open');
+assert.equal(form.data.confirm,true);
+await change(interaction('tap'),'contact');
+assert.equal(form.data.tap,'contact');
+assert.equal(calls.length,1);
+console.log("HA conditional button, clearing and confirmation reset OK");
+const appearance=name=>[...section('appearance').shadowRoot.querySelector('ha-form').shadowRoot.querySelectorAll('ha-selector')].find(el=>el.schema.name===name);
+const box=name=>appearance(name).shadowRoot.querySelector('ha-selector-select').shadowRoot.querySelector('ha-select-box');
+for (const index of ["door_style","view","swing","handle_style","handle","side_windows"]){
+  const el=box(index);
+  assert(el);
+  const illustrated = ['door_style','handle_style','side_windows'].includes(appearance(index).schema.name);
+  assert.equal(el.shadowRoot.querySelectorAll('img').length,illustrated ? el.options.length : 0);
+  assert.equal(el.shadowRoot.querySelectorAll('.selected').length,1);
+  assert.equal(el.value,appearance(index).value);
+}
+assert.equal(appearance('color').label,'Türfarbe');
+assert(!appearance('color').helper);
+const palette=appearance('color').selector.ui_color;
 assert.equal(palette.default_color,'anthracite');
 assert.equal(palette.extra_options.find(o=>o.value===palette.default_color).label,'Anthrazit');
-assert.equal(field('appearance',0).value,undefined);
-await change(field('appearance',0),'blue-grey');
-assert(!field('appearance',0).helper);
-await change(field('appearance',1),'left');
-await change(field('appearance',2),'away');
+assert.equal(appearance('color').value,undefined);
+await change(appearance('color'),'blue-grey');
+assert(!appearance('color').helper);
+await change(appearance('handle'),'left');
+const directions=()=>Array.from(appearance('swing').selector.select.options,o=>o.label);
+const selectedDirection=()=>appearance('swing').selector.select.options.find(o=>o.value===appearance('swing').value).label;
+assert.deepEqual(directions(),['Zu dir hin','Von dir weg']);
+assert.equal(selectedDirection(),'Zu dir hin');
+await change(appearance('swing'),'away');
+assert.equal(selectedDirection(),'Von dir weg');
+assert.equal(appearance('handle_style').label,'Griffart');
+assert.deepEqual(Array.from(appearance('handle_style').selector.select.options,o=>o.value),['pull','lever','knob']);
+await change(appearance('handle_style'),'lever');
+assert.equal(appearance('cylinder').label,'Schließzylinder');
+await change(appearance('cylinder'),true);
+assert.equal(appearance('door_style').label,'Türstil');
+await change(appearance('door_style'),'wood');
+assert.equal(appearance('color').selector.ui_color.default_color,'oak');
+// Drive the same HA radio group and the same preview instance in both directions.
+const preview=d.createElement('entrance-card');
+preview.preview=true;preview.hass=hass;d.body.append(preview);
+const renderPreview=ev=>preview.setConfig(ev.detail.config);
+editor.addEventListener("config-changed",renderPreview);
+for (const style of ['modern','classic','modern','classic','glass']){
+  const group=box('door_style').shadowRoot.querySelector('ha-radio-group');
+  group.value=style;
+  group.dispatchEvent(new w.Event('change',{bubbles:true,composed:true}));
+  await delay(30);
+  assert.equal(updated.door_style??'modern',style);
+  assert.equal(box('door_style').value,style);
+  const classic=preview.shadowRoot.querySelector('#classic');
+  assert.equal(classic.hasAttribute("hidden"),style!=='classic');
+  if(style==='classic'){
+    assert.equal(classic.getAttribute('d').match(/Z/g).length,6);
+    assert.equal(classic.getAttribute('fill'),'none');
+  }
+}
+editor.removeEventListener("config-changed",renderPreview);
+preview.remove();
+console.log('HA Modern / Classic live preview round trip OK');
+await change(appearance('side_windows'),'left');
+await change(appearance('frosted'),true);
+assert.equal(appearance('follow_sun').label,'Sonnenstand folgen');
+assert.equal(appearance('follow_sun').value,false);
+await change(appearance('follow_sun'),true);
+assert.equal(updated.follow_sun,true);
+await change(appearance('view'),'outside');
+assert.equal(updated.side_windows,'right');
+assert.equal(updated.follow_sun,true);
+await change(appearance('follow_sun'),false);
+assert(!('follow_sun' in updated));
+assert.equal(updated.frosted,true);
+assert.equal(updated.door_style,'glass');
+assert.deepEqual(directions(),['Zu dir hin','Von dir weg']);
+assert.equal(selectedDirection(),'Zu dir hin');
+assert.equal(updated.swing,undefined); // toward is the default
+await change(appearance('view'),'inside');
+assert.equal(selectedDirection(),'Von dir weg');
+assert.equal(updated.side_windows,'left');
+assert.equal(updated.frosted,true);
 await change(field('interactions',0),'open');
 assert.equal(updated.tap,'open');
 assert.equal(updated.color,'blue-grey');
 assert.equal(updated.handle,'left');
 assert.equal(updated.swing,'away');
+assert.equal(updated.handle_style,'lever');
+assert.equal(updated.cylinder,true);
 card.setConfig(updated);await delay();
 press('mousedown');press('click');await delay();
 assert.equal(dialogs.at(-1).title,'Seitentür');
@@ -149,9 +292,9 @@ const third="lock.badge";
 hass.states[third]={entity_id:third,state:"unlocked",attributes:{friendly_name:"Badge test"}};
 hass.states["button.badge"]={state:"unknown"};
 editor.setConfig({...cfg,lock:third,button:"button.badge"});await delay(40);
-await change(field("interactions",4),"lock");
+await change(interaction("badge_tap"),"lock");
 assert.equal(updated.badge_action.action,"lock");
-assert.equal(field("interactions",5).label,"Schlosssymbol gedrückt halten");
+assert.equal(interaction("badge_hold_action").label,"Schlosssymbol gedrückt halten");
 assert.equal(form.data.confirm,true);
 card.setConfig(updated);await delay();
 const pressBadge=type=>stateIcon.dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,composed:true}));
@@ -174,5 +317,46 @@ touch("touchstart");touch("touchend");await delay();
 assert.deepEqual(JSON.parse(JSON.stringify(calls[3])),["lock","lock",{},{entity_id:touchLock}]);
 assert.equal(calls.length,4);
 console.log("HA lock editor, nested badge click, touch, hold, cancellation and state update OK");
+// Start with an unconfigured card and exercise the real HA editor as it
+// moves between lock-only, paired, and lock-only again.
+editor.setConfig({});card.setConfig({});await delay(40);
+const primary=()=>[...form.shadowRoot.querySelectorAll('ha-selector')];
+const panels=()=>[...form.shadowRoot.querySelectorAll('ha-form-expandable')].map(e=>e.schema.name);
+assert.equal(primary().length,2);
+assert.deepEqual(panels(),[]);
+assert(!card.shadowRoot.querySelector("ha-alert").hidden);
+assert(card.shadowRoot.querySelector("ha-alert").shadowRoot);
+await change(primary()[1],nativeLock);
+assert.equal(updated.lock,nativeLock);
+assert.deepEqual(panels(),["appearance","interactions"]);
+assert.equal(form.data.tap,"lock");
+assert(!appearance('swing'));
+assert.equal(field('interactions',0).label,'Tür antippen');
+assert.deepEqual(choices(),["Details zum Schloss","Keine Aktion"]);
+assert.equal(field('interactions',1).label,'Tür gedrückt halten');
+assert.equal(field('interactions',2).label,'Schlosssymbol antippen');
+assert.equal(field('interactions',3),undefined);
+card.setConfig(updated);await delay();
+const previousDialogs=dialogs.length, previousDetails=details.length;
+press("mousedown");press("click");await delay();
+badge.click();await delay();
+assert.deepEqual(details.slice(previousDetails),[nativeLock,nativeLock]);
+assert.equal(dialogs.length,previousDialogs);
+await change(primary()[0],cfg.contact);
+assert.equal(form.data.tap,"contact");
+assert.deepEqual(panels(),["appearance","interactions"]);
+assert(appearance('swing'));
+await change(field('interactions',0),'open');
+await change(field('interactions',1),false);
+await change(field('interactions',4),'lock');
+assert.equal(updated.confirm,false);
+assert.equal(updated.badge_action.action,'lock');
+await change(primary()[0],undefined);
+assert.deepEqual(panels(),["appearance","interactions"]);
+assert(!appearance('swing'));assert(!updated.confirm && !updated.badge_action && !updated.contact);
+assert.equal(form.data.tap,'lock');
+assert.equal(form.data.badge_tap,'more-info');
+assert.equal(calls.length,4);
+console.log("HA empty setup, lock-only controls, panel ordering and safe contact removal OK");
 w.close()
 })().catch(err=>{console.error(err);process.exit(1)});

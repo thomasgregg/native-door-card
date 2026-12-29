@@ -119,7 +119,7 @@ test("rejected service surfaces a native notification and re-enables taps",async
 test("fast reversal, dark mode and unknown contact",t=>{
   const {w,hass,card,face,update,advance,find}=fixture(t);
   w.matchMedia=()=>({matches:false});const closed=face();
-  update("on");advance(128);assert.notEqual(face(),closed);update("off");advance(480);assert.equal(face(),closed);
+  update("on");advance(128);assert.notEqual(face(),closed);update("off");advance(2000);assert.equal(face(),closed);
   hass.themes.darkMode=true;update("unknown");assert(find("ha-card").classList.contains("dark"));
   assert.equal(find("#notice"),null);
   update("on","locked");card.remove();advance(4000);
@@ -130,12 +130,12 @@ test("native editor preserves layout, visibility and clears removed fields",t=>{
   const e=card.constructor.getConfigElement();e.hass=hass;e.setConfig({...config,grid_options:{columns:6},visibility:[{condition:"state"}]});d.body.append(e);
   const form=e.querySelector("ha-form");
   assert.equal(form.computeLabel(form.schema[0]),"Türkontakt");
-  assert.deepEqual(Array.from(form.schema.slice(0,3),v=>v.selector.entity.filter.domain),["binary_sensor","lock","button"]);
+  assert.deepEqual(Array.from(form.schema.slice(0,2),v=>v.selector.entity.filter.domain),["binary_sensor","lock"]);
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
   event(form,"value-changed",{value:{...form.data,button:undefined,tap:"contact",confirm:false}});
   assert.equal(saved.grid_options.columns,6);assert.equal(saved.visibility.length,1);assert.equal(saved.confirm,false);
-  assert(!("button" in saved));assert.equal(form.schema[2].required,false);
-  assert(!form.schema[3].schema.some(v=>v.name==="confirm"));
+  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"||s.name==="advanced"));
+  assert(!form.schema.find(s=>s.name==="interactions").schema.some(v=>v.name==="confirm"));
   e.hass={...hass,language:"fr"};assert.equal(form.computeLabel(form.schema[0]),"Door contact");
 });
 test("invalid inputs do not become commands",t=>{
@@ -176,7 +176,7 @@ test("the editor shows only the confirmation switch and retires legacy text on e
   const editor=card.constructor.getConfigElement();editor.hass=hass;
   editor.setConfig(legacy);d.body.append(editor);
   const form=editor.querySelector("ha-form");
-  const controls=()=>Array.from(form.schema[3].schema,v=>v.name).filter(k=>k.startsWith("confirm"));
+  const controls=()=>Array.from(form.schema.find(s=>s.name==="interactions").schema,v=>v.name).filter(k=>k.startsWith("confirm"));
   assert.deepEqual(controls(),["confirm"]);
   assert.equal(form.data.confirm,true);
   let saved;
@@ -218,7 +218,7 @@ test("shared baseline and finite geometry during the full transition",t=>{
   const f=fixture(t);
   f.w.matchMedia=()=>({matches:false});
   f.update("on","unlocked");
-  for(let i=0;i<21;i++){
+  for(let i=0;i<125;i++){
     assert.match(f.face(),/^M47 200V10L[\d.]+,[\d.]+L[\d.]+,200$/);
     assert.doesNotMatch(f.find("svg").outerHTML,/NaN|Infinity|undefined/);
     f.advance(16);
@@ -241,7 +241,7 @@ test("HA opening, sky and grass stay in cover coordinates in both modes and door
     for(const el of [sky,grass,edge])assert.equal(el.closest("[transform]"),null);
     const inset=f.find("#face").closest("[transform]").getAttribute("transform");
     assert.equal(f.find("#panes path").getAttribute("transform"),inset);
-    assert.equal(f.find("#shade").getAttribute("transform"),inset);
+    assert.equal(f.find("#shade, #head"),null);
     assert.equal(f.calls.length,0);
   }
 });
@@ -295,7 +295,7 @@ test("HA action defaults restore more-info without changing the open confirmatio
   const e=card.constructor.getConfigElement();e.hass=hass;
   e.setConfig({...config,confirm:false,hold_action:{action:"none"}});
   d.body.append(e);const form=e.querySelector("ha-form");
-  const actions=form.schema[3].schema.filter(field=>field.selector.ui_action);
+  const actions=form.schema.find(s=>s.name==="interactions").schema.filter(field=>field.selector.ui_action);
   assert.equal(actions.length,2);
   assert.equal(form.data.badge_tap,"more-info");
   assert(actions.every(field=>field.selector.ui_action.default_action==="more-info"));
@@ -320,9 +320,9 @@ test("a disconnect keeps the last image, blocks actions and discards a pending c
   hass.connected=false;hass.states={};card.hass=hass;
   assert.equal(face(),opened);assert.equal(icon(),"unlocked");
   hass.connected=true;hass.states=states;update("off","unknown");
-  assert.equal(face(),closed);assert.equal(icon(),"unknown");
+  assert.equal(face(),closed);assert.equal(icon(),"mdi:lock-question");
   assert(!find("ha-card").classList.contains("unknown"));
-  assert.equal(find("#badge ha-state-icon").icon,undefined);
+  assert.equal(find("#badge ha-state-icon").stateObj.state,"unknown");
   assert(!find("#notice"));
 });
 test("the overview keeps the contact action and the preview keeps an opaque inert badge",t=>{
@@ -421,24 +421,25 @@ test("native editor changes options with capability and clears lock-only fields"
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
-  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["color","handle","swing"]);
-  assert.equal(section("appearance")[0].selector.ui_color.default_color,"anthracite");
+  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
+  assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
-  assert(!form.schema.some(s=>s.name==="button"));
-  edit({lock:config.lock});assert(!choices().includes("open"));
+  assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
+  edit({lock:config.lock});assert(choices().includes("open"));
   setFeature(f,1,".+");e.hass=f.hass;assert(!choices().includes("open"));
   setFeature(f,1);e.hass=f.hass;assert(choices().includes("open"));
-  edit({tap:"open",color:"#446677",handle:"left",swing:"away"});
+  edit({tap:"open",color:"#446677",handle:"left",swing:"away",handle_style:"lever",cylinder:true});
+  assert.equal(cfg.handle_style,"lever");assert.equal(cfg.cylinder,true);
   assert.equal(cfg.tap,"open");assert.equal(cfg.handle,"left");assert.equal(cfg.swing,"away");
   assert(section("interactions").some(v=>v.name==="confirm"));
   edit({button:config.button});assert.equal(form.data.tap,"open");assert.equal(cfg.button,config.button);
   edit({lock:undefined});
   for(const k of ["tap","lock","button","badge_action"])assert(!(k in cfg));
   assert.equal(cfg.color,"#446677");
-  edit({color:"anthracite",handle:"right",swing:"toward"});
+  edit({color:"anthracite",handle:"right",swing:"toward",handle_style:"pull",cylinder:false});
   assert.deepEqual(Object.keys(cfg),["contact"]);
 });
-test("both swings and handle sides keep their baseline, scene and badge placement",t=>{
+test("both swings and handle sides keep their pivot, scene and badge placement",t=>{
   const f=fixture(t);
   f.update("on","unlocked");
   const initial=f.face(), sky=f.find('#sky').outerHTML;
@@ -450,7 +451,7 @@ test("both swings and handle sides keep their baseline, scene and badge placemen
     assert.equal(f.find("#assembly").getAttribute("transform"),
       handle==="left"?"translate(200 0) scale(-1 1)":null);
     const top=Number(f.face().match(/V10L[^,]+,([\d.]+)/)[1]);
-    assert(swing==="away"?top>10:top<10);assert.match(f.face(),/,200$/);
+    assert(swing==="away"?top>10:top<10);if(swing==="toward")assert.match(f.face(),/,200$/);
     for(const id of ["assembly","lawn-cut","threshold"])assert.equal(f.find("#"+id).hasAttribute("transform"),handle==="left");
     assert.equal(f.find("#sky").outerHTML,sky);
     assert(!f.find("#badge").closest("[transform]"));
@@ -458,7 +459,7 @@ test("both swings and handle sides keep their baseline, scene and badge placemen
   }
   f.card.setConfig(config);assert.equal(f.face(),initial);
   assert(!f.find(".picture").classList.contains("custom-color"));
-  for (const bad of [{handle:"up"},{swing:90},{color:"url(https://example.com)"},{color:"#12345"}])
+  for (const bad of [{handle:"up"},{handle_style:"unknown"},{cylinder:"true"},{swing:90},{color:"url(https://example.com)"},{color:"#12345"}])
     assert.throws(()=>f.card.setConfig({...config,...bad}));
 });
 test("changing the configured opener restores confirmation and preserves one action",t=>{
@@ -484,7 +485,7 @@ test("one Open door option regardless of whether one or both methods exist",t=>{
   assert.deepEqual(choices(),expected);
   setFeature(f,1);e.hass=f.hass;assert.deepEqual(choices(),expected);
   e.setConfig({...config,...native});assert.deepEqual(choices(),expected);
-  setFeature(f,0);e.hass=f.hass;assert.deepEqual(choices(),expected.slice(1));
+  setFeature(f,0);e.hass=f.hass;assert.deepEqual(choices(),expected);
   f.event(form,"value-changed",{value:{...form.data,color:"teal"}});
   setFeature(f,1);e.hass=f.hass;assert.equal(form.data.tap,"open");
   assert.equal(form.data.color,"teal");
@@ -537,7 +538,12 @@ test("badge tap refuses open, missing, ambiguous or disconnected states and prev
   f.card.editMode=true;tap();f.card.editMode=false;
   f.hass.connected=false;f.update();tap();f.hass.connected=true;f.update();
   delete f.hass.states[config.contact];f.update();tap();
+  assert.equal(f.actions.length,0);
   f.card.setConfig({...config,...directBadge,contact:undefined});tap();
+  assert.equal(f.actions.length,1);
+  assert.equal(f.actions[0].entity,config.lock);
+  assert.equal(f.actions[0].tap_action.action,"more-info");
+  f.actions.length=0;
   f.card.setConfig({contact:config.contact,...directBadge});tap();
   assert.equal(f.calls.length,0);assert.equal(f.actions.length,0);
 });
@@ -603,7 +609,7 @@ test("HA picker resolves the theme-aware default to a localized swatch without h
   const f=fixture(t);const e=f.card.constructor.getConfigElement();e.hass=f.hass;
   e.setConfig({...config,color:"anthracite"});f.d.body.append(e);
   const form=e.querySelector("ha-form");
-  const picker=()=>form.schema.find(s=>s.name==="appearance").schema[0].selector.ui_color;
+  const picker=()=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name==="color").selector.ui_color;
   const helper=()=>form.computeHelper({name:"color"});
   assert.equal(picker().default_color,"anthracite");assert(!form.data.color);
   const option=()=>picker().extra_options.find(o=>o.value===picker().default_color);
@@ -628,4 +634,677 @@ test("editing another field preserves the default, clearing an explicit hex rest
   edit({color:undefined});assert(!("color" in saved));
   assert.equal(helper(),"");assert(!form.data.color);
   assert.equal(saved.handle,"left");
+});
+
+test("the receding panel fits the frame and projects both edges from the same hinge",t=>{
+  for (const handle of ["right","left"]) {
+    const f=fixture(t,{handle,swing:"away"});
+    f.w.matchMedia=()=>({matches:false});
+    const jamb=f.find("#jamb").getAttribute("d");
+    const underside=Number(jamb.match(/V([\d.]+)H47Z$/)[1]);
+    const halfSeam=Number(f.find("#face").getAttribute("stroke-width"))/2;
+    const closed="M47 200V10L153,10L153,200";
+    assert.equal(f.face(),closed);
+    for(const direction of ["on","off"]){
+      f.update(direction,"unlocked");
+      let last=direction==="on"?153:0;
+      for(let i=1;i<=125;i++){
+        f.advance(16);
+        assert.equal(f.find("#jamb").getAttribute("d"),jamb);
+        if(f.face()===closed){
+          assert.equal(f.find("#cast, #lighting"),null);
+          continue;
+        }
+        const [,x,top,bottom]=f.face().match(/^M47 200V10L([\d.]+),([\d.]+)L\1,([\d.]+)Z$/).map(Number);
+        assert(direction==="on"?x<=last:x>=last);
+        last=x;
+        assert(top>10 && top<14);
+        // Keep a narrow, flat frame. The gap reveals the scene as the leaf recedes.
+        assert(underside>10 && underside<11);
+        assert.equal(f.find("#jamb").getAttribute("fill"),"var(--leaf)");
+        if (x<140) assert(top-halfSeam>underside);
+        assert(bottom<200 && bottom>185);
+        assert(Math.abs((top-10)/42-(200-bottom)/148)<1e-10);
+        // Undo the perspective and recover the physical width at every frame.
+        const k=(bottom-top)/190;
+        const width=Math.hypot((x-100)/k+53,570*(1/k-1));
+        assert(Math.abs(width-106)<1e-9);
+        assert.equal(f.find("#cast, #lighting, #rim, #reflection"),null);
+      }
+      if(direction==="on")assert(last>138 && last<140);
+      else assert.equal(f.face(),closed);
+    }
+  }
+});
+
+test("the pull bar keeps its height during either swing without visible mounts or latch",t=>{
+  for (const handle of ["right","left"]) for(const swing of ["away","toward"]){
+    const f=fixture(t,{handle,swing});
+    f.w.matchMedia=()=>({matches:false});
+    const grip=f.find("#grip");
+    const mm=x=>x*190/2000;
+    const top=200-mm(1050)+mm(92)-mm(560);
+    for(const direction of ["on","off"]){
+      f.update(direction,"unlocked");
+      for(let i=0;i<125;i++){
+        f.advance(16);
+        assert.equal(+grip.getAttribute("y"),top);
+        assert.equal(+grip.getAttribute("height"),mm(1000));
+        assert.equal(+grip.getAttribute("width"),mm(30));
+        assert.equal(f.find("#supports, #bolt"),null);
+      }
+    }
+  }
+});
+
+test("round cylinder follows the E92 spindle datum for all three handles",t=>{
+  const f=fixture(t);
+  const mm=x=>x*190/2000;
+  const spindle=200-mm(1050);
+  const near=(a,b)=>assert(Math.abs(a-b)<1e-8);
+  assert(f.find("#cylinder").hasAttribute("hidden"));
+  for (const handle of ["right","left"]) for (const handle_style of ["pull","lever","knob"]) {
+    f.card.setConfig({...config,handle,handle_style,cylinder:true});
+    f.update("on","unlocked");
+    assert.equal(f.find("#bolt, #supports"),null);
+    const key=f.find("#cylinder");
+    assert(!key.hasAttribute("hidden"));
+    near(Number(key.getAttribute("transform").match(/0 ([\d.]+)/)[1]),spindle+mm(92));
+    assert.equal(f.find("#rose").hasAttribute("hidden"),handle_style==="pull");
+    assert.equal(f.find("#pull").hasAttribute("hidden"),handle_style!=="pull");
+    assert.equal(f.find("#lever").hasAttribute("hidden"),handle_style!=="lever");
+    assert.equal(f.find("#knob").hasAttribute("hidden"),handle_style!=="knob");
+    near(+f.find("#rose circle").getAttribute("cy"),spindle);
+    near(+f.find("#knob circle").getAttribute("r"),mm(25));
+    f.update("off");
+    if(handle_style==="lever") near(-Number(f.find("#arm").getAttribute("d").split("H")[1])+mm(20),mm(135));
+    f.card.setConfig({...config,handle,handle_style,swing:"away"});
+    f.update("on","unlocked");assert.equal(f.find("#bolt, #supports"),null);
+  }
+});
+
+test("default scenery tracks the HA theme even when the sun disagrees",t=>{
+  const f=fixture(t);
+  for(const dark of [true,false,true])for(const state of ["above_horizon","below_horizon","unknown"]){
+    f.hass.themes.darkMode=dark;
+    f.hass.states["sun.sun"]={state};
+    f.update();
+    assert.equal(f.find("ha-card").classList.contains("night"),dark);
+    assert.equal(f.find("ha-card").classList.contains("dark"),dark);
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("disabling solar mode clears the cached observation and restores the theme immediately",t=>{
+  const f=fixture(t,{follow_sun:true});
+  const night=()=>f.find("ha-card").classList.contains("night");
+  f.hass.states["sun.sun"]={state:"below_horizon"};f.update();assert(night());
+  f.hass.connected=false;
+  f.hass.states["sun.sun"]={state:"above_horizon"};f.update();assert(night());
+  f.card.setConfig({...config,follow_sun:false});assert(!night());
+  delete f.hass.states["sun.sun"];
+  f.card.setConfig({...config,follow_sun:true});assert(!night());
+  f.hass.connected=true;f.hass.themes.darkMode=true;f.update();assert(night());
+  f.hass.states["sun.sun"]={state:"above_horizon"};f.update();assert(!night());
+  delete f.hass.states["sun.sun"];
+  f.card.hass={...f.hass,user:{id:"another-user"}};assert(night());
+  assert.equal(f.calls.length,0);
+});
+
+test("sun controls the sky independently of theme, retaining valid observations across outages",t=>{
+  const f=fixture(t,{follow_sun:true});
+  const night=()=>f.find("ha-card").classList.contains("night");
+  const sky=f.find("#sky"), css=f.find("style").textContent;
+  assert.match(css,/--frame:color-mix\(in srgb, var\(--disabled-color\) 20%,\s*var\(--ha-dialog-surface-background, var\(--card-background-color\)\)\)/);
+  assert.match(css,/\.night \.picture [^}]*#1a2140[^}]*#2c5490[^}]*#3e59a6[^}]*#0a1733[^}]*#3f6b45[^}]*#2b4a31/);
+  assert(!night());
+  f.hass.themes.darkMode=true;f.update();assert(night());
+  for(const dark of [false,true])for(const state of ["above_horizon","below_horizon"]){
+    f.hass.themes.darkMode=dark;
+    f.hass.states["sun.sun"]={state};
+    f.update();
+    assert.equal(night(),state==="below_horizon");
+    assert.equal(f.find("ha-card").classList.contains("dark"),dark);
+    assert.equal(f.find("#sky"),sky);
+    assert.equal(f.find("#night-sky, #glow"),null);
+    const scene=f.find('g[clip-path="url(#opening)"] .garden');
+    assert.deepEqual(Array.from(scene.children,el=>el.getAttribute("fill")),
+      ["url(#sky)","url(#warm)","url(#cool)","url(#grass)",null]);
+    assert.equal(f.find("#warm stop").getAttribute("stop-opacity"),".55");
+    assert.equal(f.find("#cool stop").getAttribute("stop-opacity"),".45");
+    f.hass.states["sun.sun"].state="unavailable";f.update();
+    assert.equal(night(),state==="below_horizon");
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("HA spring preserves momentum across reversal, responds to reduced motion and skips unknown states",t=>{
+  const f=fixture(t,{follow_sun:true});
+  const pref={matches:false};
+  f.w.matchMedia=()=>pref;
+  const closed=f.face();
+  f.update("on","unlocked");f.advance(16);
+  const motion=f.card._motion;
+  assert.equal(motion.velocity,78.4);
+  assert.equal(motion.position,78.4*.016);
+  f.hass.states["sun.sun"]={state:"below_horizon"};f.update();
+  assert.equal(f.card._motion,motion);
+  f.update("off");f.advance(16);assert(motion.velocity>0);
+  pref.matches=true;f.advance(16);assert.equal(f.face(),closed);
+  pref.matches=false;f.update("on");f.advance(256);f.update("unavailable");
+  assert.equal(f.face(),closed);
+  f.update("on");const open=f.face();assert.notEqual(open,closed);
+  f.advance(2000);assert.equal(f.face(),open);
+  f.update("off");f.advance(160);f.card.remove();const frozen=f.face();
+  f.advance(2000);assert.equal(f.face(),frozen);
+  f.d.body.append(f.card);assert.equal(f.face(),closed);
+});
+
+test("the editor mirrors the physical entrance without losing actions, colour or the other handle",t=>{
+  const f=fixture(t), e=f.card.constructor.getConfigElement();
+  const base={...config,badge_action:{action:"lock"},side_windows:"left",frosted:true,color:"#dddddd"};
+  e.hass=f.hass;e.setConfig(base);f.d.body.append(e);
+  const form=e.querySelector("ha-form");
+  const field=name=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name===name);
+  let saved;
+  e.addEventListener("config-changed",ev=>saved=JSON.parse(JSON.stringify(ev.detail.config)));
+  const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
+  edit({view:"outside"});
+  assert.equal(saved.side_windows,"right");
+  assert.equal(saved.handle,"left");assert.equal(saved.swing,"away");
+  assert.equal(saved.handle_style,"lever");assert.equal(saved.other_handle,"pull");
+  edit({view:"inside"});assert.deepEqual(saved,base);
+  edit({handle_style:"knob"});edit({view:"outside"});
+  edit({handle_style:"pull"});edit({view:"inside"});
+  assert.equal(saved.handle_style,"knob");assert.equal(saved.other_handle,"pull");
+  assert.equal(saved.badge_action.action,"lock");assert.equal(form.data.confirm,true);
+  edit({side_windows:"none"});assert.equal(field("frosted").visible,false);assert(!saved.frosted);
+  assert(field("follow_sun"));assert.equal(form.data.follow_sun,false);
+  edit({follow_sun:true});assert.equal(saved.follow_sun,true);
+  edit({side_windows:"both"});assert.equal(field("frosted").visible,true);assert(!form.data.frosted);
+  assert.equal(saved.follow_sun,true);
+  edit({follow_sun:false});assert(!("follow_sun" in saved));assert.equal(saved.badge_action.action,"lock");
+  edit({door_style:"wood",color:undefined});assert.equal(field("color").selector.ui_color.default_color,"oak");
+  edit({door_style:"modern"});assert.equal(field("color").selector.ui_color.default_color,"anthracite");
+});
+test("faint seams apply to the outline, Classic panels and wood joints",t=>{
+  const f=fixture(t);
+  f.update("on","unlocked");
+  const svg=f.find("svg");
+  assert.deepEqual([...svg.querySelectorAll(".seam")].map(el=>el.id),["face","classic","seams"]);
+  assert.match(f.find("style").textContent,/\.seam\s*\{\s*stroke-opacity:\s*0?\.5\s*;?\s*\}/);
+  assert.equal(svg.querySelector("#glass > path, #glass [stroke], #seal"),null);
+  assert.equal(f.find("#border").getAttribute("stroke"),"var(--frame)");
+});
+test("Classic keeps the six outlined panels from beta 7 without a contact or state change",t=>{
+  const f=fixture(t);
+  f.card.preview=true;
+  const panel=f.find("#classic");
+  for(const color of ["anthracite","#fff","#101722","blue-grey"]){
+    for(const handle_style of ["pull","lever","knob"]){
+      const base={lock:config.lock,color,handle_style};
+      f.card.setConfig({...base,door_style:"classic"});
+      assert(!panel.hasAttribute("hidden"));
+      assert(panel.classList.contains("seam"));
+      assert.equal(panel.getAttribute("fill"),"none");
+      assert.equal(panel.getAttribute("d").match(/Z/g).length,6);
+      f.card.setConfig(base);
+      assert(panel.hasAttribute("hidden"));
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("all scenes retain the same door clearance, scene clipping and badge anchor",t=>{
+  const f=fixture(t);
+  const visible=id=>!f.find("#"+id).hasAttribute("hidden");
+  const near=(a,b)=>assert(Math.abs(a-b)<1e-8);
+  f.update("on","unlocked");
+  for(const view of ["inside","outside"])for(const handle of ["left","right"])
+  for(const swing of ["away","toward"])for(const side_windows of ["none","left","right","both"])
+  for(const door_style of ["modern","wood","classic","glass"]){
+    f.card.setConfig({...config,view,side_windows,handle,swing,door_style,frosted:true,cylinder:true});
+    const picture=f.find(".picture");
+    const width={none:113.4,left:146.7,right:146.7,both:180}[side_windows];
+    const x=Number(f.find("#inner").getAttribute("x"));
+    near(Number(f.find("#inner").getAttribute("width")),width);
+    near(parseFloat(picture.style.getPropertyValue("--badge-position")),(x+width-2)/2);
+    assert.equal(picture.classList.contains("outside"),view==="outside");
+    assert.equal(visible("windows"),side_windows!=="none");
+    assert.equal(visible("frost"),side_windows!=="none");
+    assert.equal(f.find("#sidelights").hasAttribute("filter"),side_windows!=="none");
+    assert.equal(f.find("#glass use").hasAttribute("filter"),false);
+    for(const id of ["#glass use","#sidelights"]){
+      const href=f.find(id).getAttribute("href");
+      assert.equal(href,view==="inside"?"#landscape":"#reflected");
+      assert.equal(!!f.find(href+' path[fill="url(#grass)"]'),view==="inside");
+      assert.equal(!!f.find(href+' rect[fill="url(#tint)"]'),view==="outside");
+    }
+    assert.equal(f.find("#opening-cut").getAttribute("transform"),f.find("#pane-cut").getAttribute("transform"));
+    for(const style of ["wood","classic","glass"])assert.equal(visible(style),style===door_style);
+    if(door_style==="wood")assert.equal(picture.style.getPropertyValue("--door-color"),"#9c6037");
+    if(door_style==="classic")assert.equal(f.find("#classic").getAttribute("d").match(/Z/g).length,6);
+    if(door_style==="glass")assert.match(f.find("#glass-cut").getAttribute("d"),/^M.+Z$/);
+    assert.doesNotMatch(f.find("svg").outerHTML,/NaN|undefined|Infinity/);
+    assert.equal(f.find("#fittings").getAttribute("transform"),f.find("#assembly").getAttribute("transform"));
+  }
+  f.card.setConfig(config);
+  assert(!visible("frost"));assert(!f.find("#sidelights").hasAttribute("filter"));
+  assert.equal(f.calls.length,0);
+  for(const invalid of [{door_style:"bogus"},{other_handle:"bar"},{side_windows:"all"},{frosted:1},{follow_sun:"false"},{view:"garden"}])
+    assert.throws(()=>f.card.setConfig({...config,...invalid}));
+});
+
+test("appearance choices use HA select boxes, with a matching selection after every change",t=>{
+  const f=fixture(t), e=f.card.constructor.getConfigElement();
+  e.hass=f.hass;e.setConfig(config);f.d.body.append(e);
+  const form=e.querySelector("ha-form");
+  const section=name=>form.schema.find(s=>s.name===name).schema;
+  const choices=()=>section("appearance").filter(s=>s.selector.select);
+  assert.deepEqual(Array.from(choices(),s=>s.name),["door_style","view","swing","side_windows","handle_style","handle"]);
+  assert.equal(section("interactions")[0].selector.select.mode,"dropdown");
+  f.card.preview=true;
+  e.addEventListener("config-changed",ev=>f.card.setConfig(ev.detail.config));
+  for (const language of ["en","de"]) {
+    e.hass={...f.hass,language};
+    for (const field of choices()) {
+      const selector=field.selector.select;
+      assert.equal(selector.mode,"box");
+      assert(selector.options.some(item=>item.value===form.data[field.name]));
+      for (const option of selector.options) {
+        assert(option.label);
+        f.event(form,"value-changed",{value:{...form.data,[field.name]:option.value}});
+        assert.equal(form.data[field.name],option.value);
+        assert.equal(f.card._config[field.name],option.value);
+      }
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("preview renders all appearance combinations on the same card without sending actions",t=>{
+  const f=fixture(t);
+  f.card.preview=true;
+  const ids=["door","face","edge","fittings","windows","frost","pull","knob","lever","cylinder",
+    "wood","classic","glass","sidelights","pane","pane-cut","glass-cut","assembly","grip","rail","seams","arm"];
+  const parts=Object.fromEntries(ids.map(id=>[id,f.find("#"+id)]));
+  const shown=id=>!parts[id].hasAttribute("hidden");
+  const classes=f.find("ha-card").classList, badge=f.find("ha-icon-button");
+  const closed=f.face(), bool=[false,true];
+  let total=0;
+  for(const view of ["inside","outside"])for(const swing of ["away","toward"])
+  for(const handle of ["left","right"])for(const handle_style of ["pull","lever","knob"])
+  for(const door_style of ["modern","wood","classic","glass"])for(const cylinder of bool)
+  for(const side_windows of ["none","left","right","both"])
+  for(const frosted of side_windows==="none"?[false]:bool)for(const follow_sun of bool){
+    f.card.setConfig({...config,view,swing,handle,handle_style,door_style,cylinder,side_windows,frosted,follow_sun});
+    assert.equal(shown("windows"),side_windows!=="none");
+    assert.equal(shown("frost"),frosted);
+    assert.equal(parts.sidelights.hasAttribute("filter"),frosted);
+    assert.equal(shown("cylinder"),cylinder);
+    for(const style of ["wood","classic","glass"])assert.equal(shown(style),door_style===style);
+    for(const type of ["pull","lever","knob"])assert.equal(shown(type),type===handle_style);
+    assert.equal(parts.pane.getAttribute("href"),view==="inside"?"#landscape":"#reflected");
+    assert.equal(parts.sidelights.getAttribute("href"),parts.pane.getAttribute("href"));
+    assert.equal(parts.assembly.getAttribute("transform"),parts.fittings.getAttribute("transform"));
+    assert.equal(!!parts.assembly.getAttribute("transform")?.includes("scale(-1 1)"),handle==="left");
+    for(const open of bool){
+      f.update(open?"on":"off","unlocked");
+      const face=parts.face.getAttribute("d");
+      assert.equal(face!==closed,open);
+      assert.equal(!!parts.edge.getAttribute("d"),open&&swing==="toward");
+      assert.doesNotMatch(face,/NaN|undefined|Infinity/);
+      if(door_style!=="modern"){
+        const panel={wood:"seams",classic:"classic",glass:"glass-cut"}[door_style];
+        const d=parts[panel].getAttribute("d");
+        assert(d?.startsWith("M"));assert.doesNotMatch(d,/NaN|undefined|Infinity/);
+      }
+      f.gesture("tap");f.gesture("tap",badge);
+      for(const dark of bool)for(const night of bool){
+        f.hass.themes.darkMode=dark;
+        f.hass.states["sun.sun"]={state:night?"below_horizon":"above_horizon"};
+        f.update();
+        assert.equal(classes.contains("dark"),dark);
+        assert.equal(classes.contains("night"),follow_sun?night:dark);
+        assert.equal(parts.face.getAttribute("d"),face);
+        assert(parts.door.inert && badge.inert);
+        total++;
+      }
+    }
+  }
+  assert.equal(total,21504);
+  assert.deepEqual(f.calls,[]);assert.deepEqual(f.actions,[]);
+});
+
+test("only styles and side windows get monochrome icons, independent of the live preview",t=>{
+  const f=fixture(t), e=f.card.constructor.getConfigElement();
+  e.hass=f.hass; e.setConfig(config); f.d.body.append(e);
+  const parser=new f.w.DOMParser(), form=e.querySelector("ha-form");
+  const fields=()=>form.schema.find(s=>s.name==="appearance").schema.filter(s=>s.selector.select);
+  const icons=new Map();
+  for(const field of fields()){
+    const illustrated=["door_style","handle_style","side_windows"].includes(field.name);
+    for(const option of field.selector.select.options){
+      if(!illustrated){
+        assert(!("image" in option),field.name);
+        continue;
+      }
+      const {value,image}=option;
+      const key=field.name+"/"+value;
+      icons.set(key,image);
+      let geometry;
+      for(const uri of [image.src,image.src_dark]){
+        assert(uri.startsWith("data:image/svg+xml;"));
+        const text=decodeURIComponent(uri.slice(uri.indexOf(",")+1));
+        assert.doesNotMatch(text,/undefined|NaN|Infinity|<script|<style|href=|binary_sensor|lock\.door|button\.release/);
+        const doc=parser.parseFromString(text,"image/svg+xml");
+        assert.equal(doc.querySelector("parsererror"),null);
+        const svg=doc.documentElement;
+        assert.equal(svg.getAttribute("viewBox"),"0 0 24 24");
+        const size=field.name==="handle_style"?"20":"36";
+        assert.equal(svg.getAttribute("width"),size);
+        assert.equal(svg.getAttribute("height"),size);
+        assert(svg.getAttribute("fill"));
+        assert(svg.children.length>0);
+        assert.equal(svg.querySelector("[fill],[opacity],[fill-opacity]"),null);
+        if(geometry)assert.equal(svg.innerHTML,geometry);
+        geometry=svg.innerHTML;
+        if(key==="handle_style/pull"){
+          assert.equal(svg.children.length,1);
+          assert.equal(svg.firstElementChild.localName,"rect");
+        }
+      }
+    }
+  }
+  assert.equal(icons.size,11);
+  assert.equal(new Set([...icons.values()].flatMap(image=>[image.src,image.src_dark])).size,22);
+  for(const view of ["inside","outside"])for(const handle of ["left","right"])
+  for(const handle_style of ["pull","lever","knob"])for(const door_style of ["modern","wood","classic","glass"]){
+    e.setConfig({...config,view,handle,handle_style,door_style,side_windows:handle});
+    for(const field of fields())for(const {value,image} of field.selector.select.options){
+      assert.equal(image,icons.get(field.name+"/"+value));
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("unlatch lives only under Interactions and is shown for an existing override or a required button",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass;editor.setConfig({contact:config.contact});f.d.body.append(editor);
+  const form=editor.querySelector("ha-form");
+  const check=(show,open,required=false)=>{
+    assert(!form.schema.some(s=>s.name==="button" || s.name==="advanced"));
+    const actions=form.schema.find(s=>s.name==="interactions").schema;
+    const buttons=actions.filter(s=>s.name==="button");
+    assert.equal(buttons.length,show?1:0);
+    if(show){
+      assert.equal(actions[1],buttons[0]);
+      assert.equal(buttons[0].required,required);
+      assert.equal(buttons[0].selector.entity.filter.domain,"button");
+    }
+    const taps=actions[0].selector.select.options;
+    assert.equal(taps.filter(o=>o.value==="open").length,open?1:0);
+  };
+  check(false,false);
+  for(const language of ["en","de"]){
+    f.hass.language=language;
+    for(const flags of [0,2,1,5,0,1]){
+      setFeature(f,flags);editor.hass=f.hass;
+      editor.setConfig({contact:config.contact,lock:config.lock});
+      check(false,true);
+      assert.equal(form.data.tap,"contact");
+      editor.setConfig({...config,...native});check(!(flags&1),true,!(flags&1));
+      editor.setConfig({...config,tap:"contact"});check(true,true);
+      editor.setConfig(config);check(true,true);
+      editor.setConfig({lock:config.lock});check(false,false);
+    }
+    setFeature(f,1,"[0-9]+");editor.hass=f.hass;
+    editor.setConfig({...config,...native});check(false,false);
+    editor.setConfig(config);check(true,false);
+    assert.equal(form.data.button,config.button);
+  }
+  assert.deepEqual(f.calls,[]);
+});
+
+test("incomplete button selection never activates a command on reconnect or a capability change",t=>{
+  const f=fixture(t),e=f.card.constructor.getConfigElement();
+  setFeature(f,0);e.hass=f.hass;e.setConfig({contact:config.contact,lock:config.lock,tap:"none"});f.d.body.append(e);
+  const form=e.querySelector("ha-form"), actions=()=>form.schema.find(s=>s.name==="interactions").schema;
+  const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
+  let saved;e.addEventListener("config-changed",ev=>{saved=ev.detail.config;f.card.setConfig(saved)});
+  edit({tap:"open"});assert.equal(form.data.tap,"open");assert.equal(saved.tap,"none");
+  assert(actions().some(s=>s.name==="button"&&s.required));assert(!actions().some(s=>s.name==="confirm"));
+  edit({color:"teal"});assert.equal(saved.tap,"none");assert.equal(saved.color,"teal");
+  setFeature(f,1);e.hass=f.hass;f.tap();
+  assert.equal(form.data.tap,"none");assert(!actions().some(s=>s.name==="button"));
+  assert.equal(f.actions.length,0);assert.equal(f.calls.length,0);
+  setFeature(f,0);e.hass=f.hass;edit({tap:"open"});edit({button:config.button});
+  assert.equal(form.data.confirm,true);assert.equal(form.data.tap,"open");
+  assert.equal(saved.button,config.button);assert(actions().some(s=>s.name==="confirm"));
+  f.tap();assert(f.actions.at(-1).tap_action.confirmation);assert.equal(f.calls.length,0);
+  edit({button:undefined});assert.equal(form.data.tap,"contact");assert(!saved.button);
+  f.hass.states["lock.other"]={state:"locked",attributes:{supported_features:1}};
+  edit({tap:"open"});edit({lock:"lock.other"});assert.equal(form.data.tap,"contact");
+  assert.notEqual(saved.tap,"open");
+  assert(!actions().some(s=>s.name==="button"));
+});
+
+test("reconnecting and unrelated edits preserve the chosen button and never change the opener",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  setFeature(f,1);editor.hass=f.hass;editor.setConfig({...config,confirm:false});f.d.body.append(editor);
+  const form=editor.querySelector("ha-form"),saved=[];
+  editor.addEventListener("config-changed",ev=>saved.push(ev.detail.config));
+  const lock=f.hass.states[config.lock];
+  for(const state of [undefined,{state:"unavailable",attributes:{}},{state:"unknown",attributes:{}},lock]){
+    f.hass.states[config.lock]=state;
+    const count=saved.length;
+    editor.hass=f.hass;
+    assert.equal(saved.length,count);
+    assert(form.schema.find(s=>s.name==="interactions").schema.some(s=>s.name==="button"));
+    f.event(form,"value-changed",{value:{...form.data,handle:"left"}});
+    assert.equal(saved.at(-1).button,config.button);
+    assert.equal(saved.at(-1).confirm,false);
+    assert.equal(form.data.tap,"open");
+    assert(!("advanced" in saved.at(-1)));
+  }
+  f.event(form,"value-changed",{value:{...form.data,button:undefined}});
+  assert(!("button" in saved.at(-1)));
+  assert.equal(saved.at(-1).tap,"open");
+  assert.equal(form.data.confirm,true);
+  assert.deepEqual(f.calls,[]);
+});
+
+test("a PIN prompt blocks a configured button and invalidates a pending approval",t=>{
+  const f=fixture(t);
+  setFeature(f,1);f.tap();
+  const request=f.actions[0].tap_action;
+  setFeature(f,1,"[0-9]+");f.confirm(request);
+  f.tap();
+  assert.equal(f.actions.at(-1).entity,config.lock);
+  assert.equal(f.actions.at(-1).tap_action.action,"more-info");
+  setFeature(f,1);f.confirm(request);
+  assert.deepEqual(f.calls,[]);
+});
+
+test("lock alone is static and routes door and badge to HA for every lock state",t=>{
+  const f=fixture(t);
+  f.update("on","unlocked");
+  const open=f.face();
+  f.card.setConfig({lock:config.lock});
+  const still=f.face();
+  assert.notEqual(open,still);
+  assert(!f.find(".badge-target").hidden);
+  assert(!f.find("ha-card").classList.contains("unknown"));
+  for (const state of ["locked","unlocking","unlocked","opening","open","locking","jammed","unknown","unavailable"]) {
+    f.update("on",state);f.advance(3100);
+    assert.equal(f.face(),still);
+    assert.equal(f.icon(),["unknown","unavailable"].includes(state)?"mdi:lock-question":state);
+    assert.doesNotMatch(f.find("#door").title,/Offen|Geschlossen|Türkontakt|offen/);
+    const n=f.actions.length;
+    f.tap();f.gesture("hold");f.find("ha-icon-button").click();
+    assert.equal(f.actions.length,n+3);
+  }
+  assert(f.actions.every(a=>a.entity===config.lock && a.tap_action.action==="more-info"));
+  delete f.hass.states[config.lock];f.update();
+  assert.equal(f.face(),still);assert.match(f.find("#door").title,/Nicht verfügbar/);
+  assert.equal(f.calls.length,0);
+});
+
+test("stale open, badge lock and old confirmations cannot operate a lock without a contact",t=>{
+  const f=fixture(t);
+  setFeature(f,1);f.tap();const request=f.actions[0].tap_action;
+  for (const tap of ["open","lock.open","contact",undefined]) {
+    f.card.setConfig({lock:config.lock,button:config.button,tap,confirm:false,...directBadge});
+    f.confirm(request);f.update("off","unlocked");
+    f.tap();f.find("ha-icon-button").click();
+    assert.equal(f.actions.at(-1).tap_action.action,"more-info");
+    assert.equal(f.actions.at(-1).entity,config.lock);
+    assert.equal(f.calls.length,0);
+  }
+  assert.equal(f.actions.filter(a=>a.tap_action.confirmation).length,1);
+});
+
+test("lock-only respects custom actions, preview, offline state and changes to a paired card",t=>{
+  const f=fixture(t);
+  f.card.setConfig({lock:config.lock,tap:"none",hold_action:{action:"none"},badge_action:{action:"navigate",navigation_path:"/home"}});
+  f.tap();f.gesture("hold");assert.equal(f.actions.length,0);
+  f.find("ha-icon-button").click();assert.equal(f.actions.at(-1).tap_action.navigation_path,"/home");
+  f.card.setConfig({lock:config.lock});f.card.preview=true;f.tap();f.find("ha-icon-button").click();
+  f.card.preview=false;f.hass.connected=false;f.update();f.tap();f.gesture("hold");f.find("ha-icon-button").click();
+  assert.equal(f.actions.length,1);
+  f.hass.connected=true;f.update();setFeature(f,1,".+");f.tap();
+  assert.equal(f.actions.at(-1).entity,config.lock);
+  f.card.setConfig({...config,...directBadge});
+  delete f.hass.states[config.contact];f.update(undefined,"unlocked");
+  assert(f.find("ha-card").classList.contains("unknown"));
+  f.tap();f.find("ha-icon-button").click();assert.equal(f.actions.length,2);
+  assert.equal(f.calls.length,0);
+});
+
+test("empty setup requires an entity and the first selection sets the right tap target",t=>{
+  for (const key of ["lock","contact"]) {
+    const f=fixture(t), e=f.card.constructor.getConfigElement();
+    f.card.setConfig({});e.hass=f.hass;e.setConfig({});f.d.body.append(e);
+    const form=e.querySelector("ha-form");
+    assert(!f.find("#setup").hidden);
+    assert.match(f.find("#setup").textContent,/Türkontakt.*Schloss/);
+    f.tap();f.gesture("hold");f.find("ha-icon-button").click();assert.equal(f.actions.length,0);
+    assert.deepEqual(Array.from(form.schema.filter(s=>s.visible!==false),s=>s.name),["contact","lock"]);
+    e.addEventListener("config-changed",ev=>f.card.setConfig(ev.detail.config));
+    f.event(form,"value-changed",{value:{...form.data,[key]:config[key]}});
+    assert.equal(form.data.tap,key);assert(f.find("#setup").hidden);
+    assert(form.schema.find(s=>s.name===key).required);
+    f.tap();assert.equal(f.actions.at(-1).entity,config[key]);assert.equal(f.calls.length,0);
+  }
+});
+
+test("editor keeps HA panel order and removes direct commands only on deliberate contact removal",t=>{
+  const f=fixture(t), e=f.card.constructor.getConfigElement();setFeature(f,1);
+  const old={...config,...directBadge,confirm:false,grid_options:{columns:6},open_action:{action:"none"}};
+  e.hass=f.hass;e.setConfig(old);f.d.body.append(e);
+  const form=e.querySelector("ha-form"),visible=fields=>Array.from(fields.filter(s=>s.visible!==false),s=>s.name);
+  const section=name=>form.schema.find(s=>s.name===name).schema;
+  const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
+  let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions"]);
+  assert(!form.schema[0].required && !form.schema[1].required);
+  delete f.hass.states[config.contact];e.hass=f.hass;
+  edit({door_style:"glass"});assert.equal(saved.button,config.button);assert.equal(saved.confirm,false);
+  assert.equal(saved.badge_action.action,"lock");
+  edit({contact:undefined});
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions"]);
+  assert(!visible(section("appearance")).includes("swing"));
+  assert.deepEqual(visible(section("interactions")),["tap","hold_action","badge_tap"]);
+  assert.equal(section("interactions")[1].context.entity_id,"lock");
+  assert.deepEqual(Array.from(section("interactions")[0].selector.select.options,o=>o.value),["lock","none"]);
+  assert(!section("interactions")[2].selector.select.options.some(o=>o.value==="lock"));
+  assert.equal(form.data.tap,"lock");assert.equal(form.data.badge_tap,"more-info");
+  for (const k of ["button","confirm","open_action","badge_action","badge_hold_action","contact"]) assert(!(k in saved),k);
+  assert.equal(saved.door_style,"glass");assert.equal(saved.grid_options.columns,6);
+  edit({contact:config.contact});assert(visible(section("appearance")).includes("swing"));
+  assert.notEqual(form.data.tap,"open");assert(form.data.confirm);assert.equal(form.data.badge_tap,"more-info");
+  assert.equal(old.confirm,false);assert.equal(old.badge_action.action,"lock");
+});
+
+test("opening labels stay relative to the viewer through side and language changes",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass;editor.setConfig(config);f.d.body.append(editor);
+  const form=editor.querySelector("ha-form");
+  const field=()=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name==="swing");
+  const flip=view=>f.event(form,"value-changed",{value:{...form.data,view}});
+  let saved;
+  editor.addEventListener("config-changed",e=>saved=e.detail.config);
+  for(const language of ["en","de","fr"]){
+    editor.hass={...f.hass,language};
+    const labels=language==="de"?["Zu dir hin","Von dir weg"]:["Toward you","Away from you"];
+    const check=swing=>{
+      const options=field().selector.select.options;
+      assert.deepEqual(Array.from(options,o=>o.value),["toward","away"]);
+      assert.deepEqual(Array.from(options,o=>o.label),labels);
+      assert.equal(form.data.swing,swing);
+    };
+    for(const view of ["inside","outside"])for(const swing of ["toward","away"]){
+      editor.setConfig({...config,view,swing,handle:"left",badge_action:{action:"lock"}});
+      check(swing);
+      flip(view==="inside"?"outside":"inside");
+      check(swing==="toward"?"away":"toward");
+      assert.equal(saved.handle,undefined);
+      assert.equal(saved.badge_action.action,"lock");
+      flip(view);
+      check(swing);
+      assert.equal(saved.swing??"toward",swing);
+      assert.equal(saved.view??"inside",view);
+      assert.equal(saved.handle,"left");
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("all lock states share the inner badge sizing and the original HA button",t=>{
+  const f=fixture(t);
+  const button=f.find("ha-icon-button"), icon=f.find("#badge ha-state-icon");
+  const styles=f.find("style").textContent;
+  assert.match(styles,/#badge\s*\{[^}]*container-type:\s*inline-size/);
+  assert.match(styles,/#badge ha-state-icon\s*\{\s*--mdc-icon-size:\s*calc\(100cqi \* 2 \/ 3\)/);
+  assert.doesNotMatch(styles,/--ha-icon-button-size/);
+  for(const state of ["unlocked","locked","locking","unlocking","jammed","unknown","unavailable"]){
+    f.update("off",state);
+    assert.equal(f.find("ha-icon-button"),button);
+    assert.equal(f.find("#badge ha-state-icon"),icon);
+    assert(button.contains(icon));
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("unknown, unavailable and missing locks use the neutral question badge until recovery",t=>{
+  const f=fixture(t,{badge_action:{action:"lock"}});
+  const lock=f.hass.states[config.lock];
+  const button=f.find("ha-icon-button");
+  const badge=f.find("#badge");
+  for (const [state,label] of [["unknown","Unbekannt"],["unavailable","Nicht verfügbar"],[null,"Nicht verfügbar"]]) {
+    f.update("off","unlocked");
+    if(state===null) {delete f.hass.states[config.lock];f.update();}
+    else f.update("off",state);
+    assert.equal(f.icon(),"mdi:lock-question");
+    assert.equal(badge.style.getPropertyValue("--status"),"var(--state-unavailable-color)");
+    assert(button.label.includes(label));
+    f.tap();button.click();
+    f.hass.states[config.lock]=lock;
+    f.update("off","locked");
+    assert.equal(f.icon(),"locked");
+    assert.match(badge.style.getPropertyValue("--status"),/state-lock-locked-color/);
+  }
+  assert.equal(f.actions.length,0);assert.equal(f.calls.length,0);
+});
+
+test("lock outage clears conflict warnings and does not confuse a missing contact with a missing lock",t=>{
+  const f=fixture(t);
+  f.update("on","locked");f.advance(3100);assert.equal(f.icon(),"mdi:lock-alert");
+  f.update("on","unavailable");assert.equal(f.icon(),"mdi:lock-question");
+  f.update("on","locked");assert.equal(f.icon(),"mdi:lock-clock");
+  f.update("on","unknown");f.advance(3100);assert.equal(f.icon(),"mdi:lock-question");
+  f.update("unavailable","unlocked");assert.equal(f.icon(),"unlocked");
+  f.update("unknown","locked");assert.equal(f.icon(),"locked");
+  f.card.setConfig({contact:config.contact});assert(f.find(".badge-target").hidden);
+  assert.equal(f.calls.length,0);
 });

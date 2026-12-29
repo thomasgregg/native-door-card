@@ -10,79 +10,169 @@
 
 <img src="docs/images/entrance.webp" alt="The same front door closed and locked, closed and unlocked, then open and unlocked." width="100%">
 
-[Installation](#installation) · [Setup](#set-up-your-door) · [Appearance](#match-your-door) · [Lock controls](#lock-from-the-badge) · [Deutsch](README.de.md)
+[Installation](#installation) · [Setup](#set-up-your-door) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
 
 </div>
 
-Native Entrance Card is a custom dashboard card for Home Assistant. The door follows the contact sensor. The badge follows the lock. When you unlock the door, only the badge changes. The door stays closed on screen until the sensor detects it opening.
-
-Start with a door contact. Add a smart lock if you want to check its status, lock the door or open it with confirmation. You can set everything up in the visual editor.
+The **door contact** moves the door on screen. The **lock** controls the badge in the top right. If you unlock a closed door, the badge changes immediately when the lock reports back. The door stays closed until the contact reports that it is open.
 
 ## Installation
 
-### HACS
+- **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.2.0` as a JavaScript module. Change `v` to match the file whenever you update it.
 
-In HACS, open **⋮ → Custom repositories**. Add `https://github.com/thomasgregg/native-entrance-card` as a **Dashboard** repository. Search for **Native Entrance Card**, download it and reload the dashboard.
-
-### Manual installation
-
-1. Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`.
-2. Under **Settings → Dashboards → Resources**, add `/local/native-entrance-card.js?v=0.1.0` as a JavaScript module.
-3. Reload the dashboard.
-
-Use one installation method. If you already have a local beta, replace the old resource so only one copy loads. Your card type stays `custom:entrance-card`.
+Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
 ## Set up your door
 
-Add **Native Entrance Card** in the visual editor. The only required field is **Door contact**. Choose a binary sensor that reports `on` when open and `off` when closed.
+Add **Native Entrance Card** in the visual editor. Select **Door contact**, **Lock** or both. The editor shows the options available for your selection.
 
-| What you want | What to select |
-| --- | --- |
-| See the door open and close | Choose the contact alone. Tap the door for sensor details. |
-| See and control the lock | Add a **Lock**. Tap its badge to open Home Assistant’s lock controls. |
-| Open the door | Under **Interactions → Tap a closed door**, choose **Open door** (`tap: open`). |
+| Setup | What you see | Default tap on the door |
+| --- | --- | --- |
+| [Contact only](examples/contact.yaml) | A moving door without a lock badge | Contact details |
+| [Lock only](examples/lock-only.yaml) | A stationary door with a live badge | Lock details |
+| Contact and lock | Door position and lock state | Contact details |
+| [Contact, lock and unlatch button](examples/front-door.yaml) | Door position and lock state | Ask to open the closed door |
 
-If you select an [unlatch button](examples/front-door.yaml), the card uses it. Leave the field empty to use a [compatible lock](examples/lock.yaml) directly. **Open door** appears when either method is configured and supported. If your selected button goes offline, the card waits for it to return.
+For a contact, choose a binary sensor that reports `on` when open and `off` when closed. A stationary door without a contact gives no information about its physical position.
 
-A lock that advertises a code prompt uses Home Assistant’s lock controls for code entry. The card never stores a PIN. It never substitutes `lock.unlock` for `lock.open` or retries with a different opener.
+## Lock states
 
-**YAML examples** · [Contact only](examples/contact.yaml) · [Open with a lock](examples/lock.yaml) · [Open with a button](examples/front-door.yaml)
+The examples use the default light theme. Home Assistant supplies the colors and standard icons. A custom theme or entity icon can change how they look.
 
-With both a lock and an unlatch button in YAML, the default tap action requests opening with confirmation. Without a button, the default is contact details. Set `tap: open` to use a compatible lock directly.
+| Badge | Lock state | What it means |
+| :---: | --- | --- |
+| ![Green padlock](docs/images/badges/locked.svg) | `locked` | The lock reports locked. Check the door drawing separately. |
+| ![Red open padlock](docs/images/badges/unlocked.svg) | `unlocked` | The lock is unlocked. The latch may still hold the door shut. |
+| ![Orange clock](docs/images/badges/moving.svg) | `locking` | The lock is engaging. |
+| ![Orange clock](docs/images/badges/moving.svg) | `unlocking` | The lock is disengaging. |
+| ![Orange clock](docs/images/badges/moving.svg) | `opening` | The lock is releasing the latch. |
+| ![Red open padlock](docs/images/badges/unlocked.svg) | `open` | The lock reports open. Only the contact can confirm that the door has swung open. |
+| ![Red alert](docs/images/badges/jammed.svg) | `jammed` | The lock reports a jam. Check the mechanism. |
+| ![Grey question mark](docs/images/badges/unknown.svg) | `unknown` | Home Assistant has no definite lock state yet. |
+| ![Grey question mark](docs/images/badges/unknown.svg) | `unavailable` | The lock is unavailable or the configured entity is missing. The normal icon returns on recovery. |
+
+### When the badge changes temporarily
+
+| Badge | When it appears |
+| :---: | --- |
+| ![Grey clock](docs/images/badges/waiting.svg) | You tapped **Lock door** and the card is waiting for the lock to respond, or the contact reports open while the lock reports locked. |
+| ![Warning](docs/images/badges/warning.svg) | The contact has reported open and the lock has reported locked together for three seconds. Check both the door and the lock. |
+
+A **grey badge with a question mark** means the lock state is uncertain. A faded **door** means the contact state is uncertain. If the dashboard loses its connection to Home Assistant, the card keeps the last image, blocks actions and discards pending confirmations.
 
 ## Match your door
 
-Under **Appearance**, choose the door and frame color from Home Assistant’s palette or enter a hex color. Choose the handle side as viewed on screen. The hinges move to the opposite side. Select **Toward you** or **Away from you** for the opening direction. The angle is illustrative. The sensor reports open or closed.
+Under **Appearance**, choose the side you are looking from. **Toward you** and **Away from you** describe the swing from that side. For the same door opening into the house, the editor shows the following.
 
-Choose **Anthracite** or clear the selected color to restore the default. The shade follows the light or dark theme. The handle starts on the right and the door opens toward you. For YAML, use `color: anthracite`, `handle: right` and `swing: toward`. The [lock example](examples/lock.yaml) shows the alternatives.
+| Viewing side | Opening direction | Handle position in this example |
+| --- | --- | --- |
+| Inside | Toward you | Right |
+| Outside | Away from you | Left |
 
-## Lock from the badge
+Switching sides in the editor mirrors the handle and side windows, swaps the two handle styles and reverses the swing. When editing YAML directly, set these values together. The opening angle is illustrative. Clear the door color to restore the default for the selected style.
 
-The badge opens **More info** by default. To lock with a single tap, choose **Interactions → Tap the lock badge → Lock door**. Hold the badge for **More info**. This changes only the badge. The opening confirmation on the door stays as configured.
+**Follow the sun** uses `sun.sun` to switch scenery at sunrise and sunset. The card follows the theme until the first valid reading and remembers the last valid scenery during outages.
 
-The card sends `lock.lock` only when the door contact reports closed and the lock reports unlocked. The badge waits for the lock to confirm. Another tap never unlocks the door. If the lock requires a code, use Home Assistant’s lock controls. Locking cancels any pending opening confirmation in this browser connection.
+## Interactions
 
-For YAML, add the following to a card with a contact and a lock.
+### Open a closed door
+
+Select both entities, then choose **Interactions → Tap a closed door → Open door**. The door must report closed and the lock must report `locked` or `unlocked`.
+
+- A [compatible lock](examples/lock.yaml) uses `lock.open` to release the latch.
+- If the lock lacks that feature, select an **Unlatch button**. The card uses `button.press`. To override a compatible lock, add `button` in YAML first. You can then change or clear it in the editor.
+- A configured button takes priority. If it becomes unavailable, opening waits for it to return. The card never switches openers after a failure or substitutes `lock.unlock`.
+- If the lock requires a code, Home Assistant handles code entry in the lock controls, even with a button configured. The card stores no PIN.
+
+**Confirmation is on by default.** Turning it off allows a single tap to open the door. Changing the opener in the editor restores confirmation. A confirmation expires after one minute. The card rechecks the states before acting.
+
+### Lock from the badge
+
+Choose **Interactions → Tap the lock badge → Lock door**. A single tap sends `lock.lock` only when the door is closed and the lock is unlocked. Tapping again never unlocks it. Hold the badge for lock details. For locks that require a code, use Home Assistant’s lock controls.
+
+Removing the contact in the editor clears direct opening and one-tap locking. A temporary contact outage preserves the settings but blocks both commands. Starting a lock command cancels pending opening confirmations for that lock. The card ignores repeated commands while a request is pending and for five seconds after success. This protection applies to cards sharing the same lock or button in one browser connection.
+
+## YAML reference
+
+Replace the example IDs with your own. This example asks before opening a compatible lock and lets you lock from the badge.
 
 ```yaml
+type: custom:entrance-card
+contact: binary_sensor.front_door_contact
+lock: lock.front_door
+tap: open
+confirm: true
 badge_action:
   action: lock
+view: outside
+swing: away
+handle: left
+handle_style: pull
+other_handle: lever
 ```
 
-## Using the card
+### Entities and layout
 
-Opening asks for confirmation by default. **Turning confirmation off allows a single tap to open the door.** Changing the opener in the editor restores confirmation. Tapping an open door or holding the door shows the contact details by default.
+| Key | Value | Default |
+| --- | --- | --- |
+| `type` | `custom:entrance-card` | Required |
+| `contact` | `binary_sensor.*` | Omit for lock only |
+| `lock` | `lock.*` | Omit for contact only |
+| `button` | `button.*` for releasing the latch | No override |
+| `grid_options` | Home Assistant Sections layout | `columns: 6`, `rows: auto` |
 
-If the contact reports an open door while the lock reports locked, the badge shows a warning after three seconds. If the connection drops, the card blocks actions and discards pending confirmations. Opening requires a closed contact, a stable lock state and an available opener. Cards using the same lock or button in one browser connection share a five-second cooldown after the command succeeds.
+Set at least one of `contact` and `lock`. Use **Fit height to content** for automatic height. With fixed rows, the drawing scales to fit.
 
-The card supports light and dark themes, reduced motion, English and German.
+### Appearance
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `door_style` | `modern`, `classic`, `wood`, `glass` | `modern` |
+| `color` | Home Assistant color such as `blue-grey` or quoted hex such as `"#33685a"` | Anthracite, natural oak for `wood` |
+| `view` | `inside`, `outside` | `inside` |
+| `swing` | `toward`, `away` | `toward` |
+| `side_windows` | `none`, `left`, `right`, `both` | `both` |
+| `frosted` | `true`, `false` for frosted side windows | `false` |
+| `handle` | `left`, `right` | `right` |
+| `handle_style` | `pull`, `lever`, `knob` on the visible side | `pull` |
+| `other_handle` | `pull`, `lever`, `knob` on the opposite side | `lever` |
+| `cylinder` | `true`, `false` to show the key cylinder | `false` |
+| `follow_sun` | `true`, `false` to use solar scenery | `false` |
+
+### Tap and hold actions
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `tap` | Tap a closed door. Choose `contact`, `lock`, `open` or `none`. | `contact` with a contact, `lock` with a lock alone, `open` with all three entities |
+| `confirm` | Ask before opening. Accepts `true` or `false`. | `true` |
+| `open_action` | Tap a door that is already open | Contact details |
+| `hold_action` | Hold the door | Contact details, or lock details without a contact |
+| `badge_action` | Tap the badge. Also accepts `action: lock` with both entities. | Lock details |
+| `badge_hold_action` | Hold the badge when its tap action is `lock` | Lock details |
+
+**`tap: lock` opens the lock details.** To send a locking command, set `badge_action` to `{action: lock}`. The `open_action` field controls a tap on an already open door. Use `tap: open` to release the latch.
+
+The four `*_action` fields take an object with `action: more-info`, `action: navigate` or `action: none`. For navigation, supply `navigation_path`. The example below keeps the closed door informational, disables tapping an open door and navigates when you hold the door. Replace the path with one of your dashboard views.
+
+```yaml
+type: custom:entrance-card
+contact: binary_sensor.front_door_contact
+lock: lock.front_door
+tap: contact
+open_action:
+  action: none
+hold_action:
+  action: navigate
+  navigation_path: /lovelace/security
+```
+
+Older configurations using `tap: lock.open` continue to target the lock directly. For new cards, use `tap: open` without a `button` for the same behavior.
 
 ## Development
 
-Use Node.js 24.15 or a later 24.x release. Run `npm ci` and `npm test`. The tests simulate entities and service calls.
-
-To exercise the real Home Assistant form and action dispatcher in a simulated DOM, run `npm run test:frontend -- /path/to/frontend` with a local Home Assistant frontend checkout and its dependencies installed. This test does not connect to a real lock.
+Use Node.js 24.15 or a later 24.x release. Run `npm ci` and `npm test`. To test the actual Home Assistant form, gesture handling and icons in a simulated DOM, run `npm run test:frontend -- /path/to/frontend` with a local frontend checkout and its dependencies installed. These tests use simulated entities and never operate a real lock.
 
 ## Credits
 
-The illustration takes inspiration from [Home Assistant’s cover controls](https://github.com/home-assistant/frontend/tree/dev/src/state-control/cover). The preview uses [Material Design Icons by Pictogrammers](docs/licenses/Pictogrammers.txt) ([Apache 2.0](docs/licenses/Apache-2.0.txt)). This independent project uses the [MIT licence](LICENSE).
+The illustration takes inspiration from [Home Assistant’s cover controls](https://github.com/home-assistant/frontend/tree/dev/src/state-control/cover). The editor and badge examples use [Material Design Icons by Pictogrammers](docs/licenses/Pictogrammers.txt) ([Apache 2.0](docs/licenses/Apache-2.0.txt)). The card supports light and dark themes, reduced motion, German and English. It uses English for other languages. [MIT license](LICENSE).
