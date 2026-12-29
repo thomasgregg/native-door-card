@@ -1,5 +1,5 @@
 /**
- * Native Door Card · 2.1.0-beta.1
+ * Native Door Card · 2.1.0-beta.2
  * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -37,11 +37,12 @@ const HANDLES = ["pull", "lever", "knob"];
 const DEFAULTS = {
   door_style: "modern", side_windows: "both", frosted: false, view: "inside", neutral_conditions: [],
   opening_mechanism: "hinged", handle_style: "pull", cylinder: false, follow_sun: false,
-  confirm: true, handle: "right", swing: "toward", color: "anthracite",
+  battery_badge: "low", confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
   open_action: { action: "more-info" }, badge_hold_action: { action: "more-info" },
 };
 const DOMAINS = { contact: "binary_sensor", lock: "lock", button: "button" };
+const BATTERY_MODES = ["low", "always", "never"];
 const BATTERY_FIELDS = ["contact_battery", "lock_battery"];
 const visibleEntry = entry => !entry?.hidden && !entry?.hidden_by && !entry?.disabled_by && !entry?.disabled;
 
@@ -81,7 +82,7 @@ function suggestions(hass, config, field) {
   return same.length || field !== "contact" ? same : Object.keys(hass.states || {}).filter(eligible);
 }
 
-function batteryWarning(hass, config, field) {
+function batteryReading(hass, config, field) {
   const source = config[field];
   if (!source) return;
   const override = config[field + "_battery"];
@@ -96,21 +97,45 @@ function batteryWarning(hass, config, field) {
   }
   // An explicit low flag is the manufacturer's threshold. Never infer which
   // of several batteries on a device belongs to the selected entity.
-  if (flags.length > 1 || levels.length > 1) return;
+  if (flags.length > 1 || levels.length > 1 || (!flags.length && !levels.length)) return;
   const flag = hass.states?.[flags[0]]?.state;
   const raw = hass.states?.[levels[0]]?.state;
-  const level = typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
-  const valid = level >= 0 && level <= 100;
-  if (flag === "off" || (flag !== "on" && !(valid && level <= 20))) return;
-  const id = valid ? levels[0] : flags[0];
-  return { field, id, state: hass.states[id] };
+  const number = typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+  const level = number >= 0 && number <= 100 ? number : undefined;
+  const hasFlag = flag === "on" || flag === "off";
+  const low = hasFlag ? flag === "on" : level !== undefined && level <= 20;
+  const id = level === undefined && (hasFlag || !levels.length) ? flags[0] : levels[0];
+  return { field, id, state: hass.states[id], low, level, known: hasFlag || level !== undefined };
 }
 
-function lowBatteries(hass, config) {
-  const contact = batteryWarning(hass, config, "contact");
-  const lock = batteryWarning(hass, config, "lock");
-  if (contact && contact.id === lock?.id) return [{ ...lock, field: "sharedBattery" }];
-  return [contact, lock].filter(Boolean);
+function visibleBatteries(hass, config) {
+  if (config.battery_badge === "never") return [];
+  const rows = ["contact", "lock"].map(field => batteryReading(hass, config, field))
+    .filter(row => row && (row.low || config.battery_badge === "always"));
+  // Manufacturer warnings first, then the lowest known percentage. Unknown
+  // readings never hide a real level. Keep the order stable when tied.
+  rows.sort((a, b) => Number(b.low) - Number(a.low) || Number(b.known) - Number(a.known) ||
+    (a.level ?? Infinity) - (b.level ?? Infinity));
+  if (rows.length === 2 && rows[0].id === rows[1].id) {
+    return [{ ...rows[0], field: "sharedBattery" }];
+  }
+  return rows;
+}
+
+function batteryIcon(row) {
+  if (!row.known) return "mdi:battery-unknown";
+  if (row.level === undefined || (row.low && row.level > 20)) {
+    return row.low ? "mdi:battery-alert" : "mdi:battery";
+  }
+  // Match HA's batteryLevelIcon rounding and critical-level symbol.
+  if (row.level <= 5) return "mdi:battery-alert-variant-outline";
+  const step = Math.round(row.level / 10) * 10;
+  return step === 100 ? "mdi:battery" : "mdi:battery-" + step;
+}
+
+function batteryText(hass, row) {
+  if (!row.known) return language(hass).unknown;
+  return hass.formatEntityState?.(row.state) || row.state.state;
 }
 
 const INFO_ACTIONS = ["more-info", "navigate", "none"];
@@ -161,9 +186,11 @@ const en = {
   door_style: "Door style", modern: "Modern", classic: "Classic", wood: "Wood", glass: "Glass", oak: "Natural oak",
   side_windows: "Side windows", both: "Both", noWindows: "None", frosted: "Frosted side windows",
   follow_sun: "Follow the sun",
-  advanced: "Advanced", contact_battery: "Door contact battery", lock_battery: "Lock battery",
+  batteries: "Batteries", lock_badge: "Lock badge", battery_badge: "Show battery badge",
+  low: "Only when low", always: "Always", never: "Never",
+  contact_battery: "Door contact battery", lock_battery: "Lock battery",
   lowBattery: "Low battery", sharedBattery: "Door contact and lock",
-  batteryHelp: "Leave empty to detect a battery on the same device.",
+  batteryHelp: "Batteries are detected automatically on each device. Select a sensor to override.",
   neutral_conditions: "Show the unlocked badge in gray when",
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
@@ -200,9 +227,11 @@ const de = {
   door_style: "Türstil", modern: "Modern", classic: "Klassisch", wood: "Holz", glass: "Glas", oak: "Eiche natur",
   side_windows: "Seitenfenster", both: "Beide", noWindows: "Keine", frosted: "Seitenfenster aus Milchglas",
   follow_sun: "Sonnenstand folgen",
-  advanced: "Erweitert", contact_battery: "Batterie des Türkontakts", lock_battery: "Batterie des Schlosses",
+  batteries: "Batterien", lock_badge: "Schlosssymbol", battery_badge: "Batteriesymbol anzeigen",
+  low: "Nur bei niedrigem Ladestand", always: "Immer", never: "Nie",
+  contact_battery: "Batterie des Türkontakts", lock_battery: "Batterie des Schlosses",
   lowBattery: "Niedriger Batteriestand", sharedBattery: "Türkontakt und Schloss",
-  batteryHelp: "Leer lassen, um die Batterie desselben Geräts automatisch zu erkennen.",
+  batteryHelp: "Batterien werden am jeweiligen Gerät automatisch erkannt. Bei Bedarf kannst du einen anderen Sensor auswählen.",
   neutral_conditions: "Entriegeltes Schloss grau anzeigen, wenn",
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
@@ -245,6 +274,7 @@ function validate(config) {
       throw new Error(field + " must be a battery sensor");
     }
   }
+  if (!BATTERY_MODES.includes(config.battery_badge)) throw new Error("Invalid battery badge mode");
   if (!OPTIONS.includes(config.tap) || typeof config.confirm !== "boolean") throw new Error("Invalid door card options");
   if (!["right", "left"].includes(config.handle) || !["toward", "away"].includes(config.swing)) {
     throw new Error("Invalid handle position or opening direction");
@@ -410,7 +440,7 @@ class NativeDoorEditor extends HTMLElement {
     const form = this._form;
     const t = language(this._hass);
     // Let HA's ui_action selector display and reset its own default action.
-    const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
+    const data = { battery_badge: DEFAULTS.battery_badge, confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
       opening_mechanism: DEFAULTS.opening_mechanism,
       door_style: DEFAULTS.door_style, view: DEFAULTS.view, side_windows: DEFAULTS.side_windows,
       follow_sun: DEFAULTS.follow_sun, frosted: false, handle_style: DEFAULTS.handle_style, cylinder: false,
@@ -438,7 +468,7 @@ class NativeDoorEditor extends HTMLElement {
     if (unavailable) data.tap = "";
     form.hass = this._hass;
     const lang = this._hass.language || this._hass.locale?.language || "en";
-    const key = [lang, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor, data.view,
+    const key = [lang, data.battery_badge, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor, data.view,
       data.side_windows === "none", !!data.button, nativeOpen,
       code, showButton, offerOpen].join("/");
     if (this._schemaKey !== key) {
@@ -500,7 +530,7 @@ class NativeDoorEditor extends HTMLElement {
         return field.name === "tap" && !data.contact ? t.tapDoor : t[field.name] || field.name;
       };
       form.computeHelper = field => {
-        if (BATTERY_FIELDS.includes(field.name)) return t.batteryHelp;
+        if (field.name === "batteries" && data.battery_badge !== "never") return t.batteryHelp;
         if (field.name === "badge_tap" && data.badge_tap === "lock" && code) return t.lockCode;
         if (field.name === "tap" && unavailable) return code ? t.code : t.noButton;
         if (field.name === "button") {
@@ -533,17 +563,19 @@ class NativeDoorEditor extends HTMLElement {
           ] },
         { type: "expandable", visible: configured, name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
-        { type: "expandable", visible: configured, name: "advanced", icon: "mdi:tune",
+        { type: "expandable", visible: configured, name: "batteries", icon: "mdi:battery",
           flatten: true, schema: [
-            { name: "neutral_conditions", visible: !!data.lock, selector: { condition: {} } },
+            select("battery_badge", BATTERY_MODES),
             ...BATTERY_FIELDS.map(name => ({
-              name, visible: !!data[name.split("_")[0]],
+              name, visible: data.battery_badge !== "never" && !!data[name.split("_")[0]],
               selector: { entity: { filter: [
                 { domain: "sensor", device_class: "battery", unit_of_measurement: "%" },
                 { domain: "binary_sensor", device_class: "battery" },
               ] } },
             })),
           ] },
+        { type: "expandable", visible: !!data.lock, name: "lock_badge", icon: "mdi:lock",
+          flatten: true, schema: [{ name: "neutral_conditions", selector: { condition: {} } }] },
       ];
     }
     if (this._last !== this._config || form.data?.tap !== data.tap) {
@@ -1026,8 +1058,6 @@ class NativeDoorCard extends HTMLElement {
     this._card = root.querySelector("ha-card");
     this._refresh = () => this._render();
     this._batteryButton = this._parts.batteryTarget.querySelector("ha-icon-button");
-    this._parts.batteryBadge.style.setProperty("--status", "var(--warning-color)");
-    this._parts.batteryBadge.querySelector("ha-state-icon").icon = "mdi:battery-alert";
     this._batteryButton.ariaHasPopup = "dialog";
     this._batteryButton.addEventListener("click", event => {
       event.stopPropagation();
@@ -1144,16 +1174,23 @@ class NativeDoorCard extends HTMLElement {
   }
 
   _renderBatteries(t, online) {
-    const warnings = online ? lowBatteries(this._hass, this._config) : [];
-    const key = JSON.stringify([this._interactive(), t.lowBattery,
-      ...warnings.map(({ field, id, state }) => [field, id, state.state])]);
+    const rows = online ? visibleBatteries(this._hass, this._config) : [];
+    const key = JSON.stringify([this._interactive(), t.batteries, this._config.battery_badge,
+      ...rows.map(row => [row.field, row.id, row.low, row.level, row.state.state])]);
     if (this._batteryKey === key) return;
     this._batteryKey = key;
     this._closeBatteries();
     const button = this._batteryButton;
-    button.parentElement.hidden = !warnings.length;
-    button.inert = !warnings.length || !this._interactive();
-    button.label = [t.lowBattery, ...warnings.map(row => t[row.field])].join(" · ");
+    button.parentElement.hidden = !rows.length;
+    button.inert = !rows.length || !this._interactive();
+    if (!rows.length) return;
+    const first = rows[0];
+    const badge = this._parts.batteryBadge;
+    badge.style.setProperty("--status", first.low ? "var(--warning-color)" : "var(--state-inactive-color)");
+    badge.querySelector("ha-state-icon").icon = this._config.battery_badge === "always"
+      ? batteryIcon(first) : "mdi:battery-alert";
+    button.label = [first.low ? t.lowBattery : t.batteries,
+      ...rows.map(row => t[row.field] + " " + batteryText(this._hass, row))].join(" · ");
     button.setAttribute("label", button.label);
   }
 
@@ -1168,9 +1205,9 @@ class NativeDoorCard extends HTMLElement {
 
   async _showBatteries() {
     if (!this._interactive() || this._batteryDialog || this._waitingForBatteries) return;
-    const warnings = lowBatteries(this._hass, this._config);
-    if (!warnings.length) return;
-    if (warnings.length === 1) return emit(this, "hass-more-info", { entityId: warnings[0].id });
+    const rows = visibleBatteries(this._hass, this._config);
+    if (!rows.length) return;
+    if (rows.length === 1) return emit(this, "hass-more-info", { entityId: rows[0].id });
 
     // HA preloads both components with More Info after the initial render.
     // An early tap can arrive while that import is still in flight.
@@ -1185,20 +1222,23 @@ class NativeDoorCard extends HTMLElement {
     }
     const t = language(this._hass);
     const dialog = document.createElement("ha-adaptive-dialog");
-    dialog.headerTitle = t.lowBattery;
+    dialog.headerTitle = this._config.battery_badge === "always" ? t.batteries : t.lowBattery;
     dialog.width = "small";
     dialog.allowModeChange = true;
     let selected;
-    for (const { field, id, state } of warnings) {
+    for (const row of rows) {
+      const { field, id, state } = row;
       const item = document.createElement("ha-list-item-button");
       item.headline = t[field];
       item.tabIndex = 0;
       const icon = document.createElement("ha-state-icon");
       icon.slot = "start";
       icon.stateObj = state;
+      icon.icon = batteryIcon(row);
+      if (row.low && this._config.battery_badge === "always") item.supportingText = t.lowBattery;
       const level = document.createElement("span");
       level.slot = "end";
-      level.textContent = this._hass.formatEntityState?.(state) || state.state;
+      level.textContent = batteryText(this._hass, row);
       const arrow = document.createElement("ha-icon");
       arrow.icon = "mdi:chevron-right";
       arrow.slot = "end";
@@ -1215,7 +1255,7 @@ class NativeDoorCard extends HTMLElement {
       if (this._batteryDialog !== dialog) return;
       this._closeBatteries();
       if (selected && this._interactive() &&
-          lowBatteries(this._hass, this._config).some(row => row.id === selected)) {
+          visibleBatteries(this._hass, this._config).some(row => row.id === selected)) {
         emit(this, "hass-more-info", { entityId: selected });
       }
     });

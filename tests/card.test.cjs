@@ -148,7 +148,7 @@ test("native editor preserves layout, visibility and clears removed fields",t=>{
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
   event(form,"value-changed",{value:{...form.data,button:undefined,tap:"contact",confirm:false}});
   assert.equal(saved.grid_options.columns,6);assert.equal(saved.visibility.length,1);assert.equal(saved.confirm,false);
-  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"));assert(!("advanced" in saved));
+  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"));assert(!("lock_badge" in saved));
   assert(!form.schema.find(s=>s.name==="interactions").schema.some(v=>v.name==="confirm"));
   e.hass={...hass,language:"fr"};assert.equal(form.computeLabel(form.schema[0]),"Door contact");
 });
@@ -467,7 +467,8 @@ test("native editor changes options with capability and clears lock-only fields"
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
-  assert.deepEqual(Array.from(section("advanced"),s=>s.name),["neutral_conditions","contact_battery","lock_battery"]);
+  assert.deepEqual(Array.from(section("lock_badge"),s=>s.name),["neutral_conditions"]);
+  assert.deepEqual(Array.from(section("batteries"),s=>s.name),["battery_badge","contact_battery","lock_battery"]);
   assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
@@ -1225,7 +1226,7 @@ test("unlatch lives only under Interactions and is shown for an existing overrid
   editor.hass=f.hass;editor.setConfig({contact:config.contact});f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
   const check=(show,open,required=false)=>{
-    assert(!form.schema.some(s=>s.name==="button" || (s.name==="advanced" && s.schema.some(v=>v.name==="button"))));
+    assert(!form.schema.some(s=>s.name==="button" || (s.name==="lock_badge" && s.schema.some(v=>v.name==="button"))));
     const actions=form.schema.find(s=>s.name==="interactions").schema;
     const buttons=actions.filter(s=>s.name==="button");
     assert.equal(buttons.length,show?1:0);
@@ -1297,7 +1298,7 @@ test("reconnecting and unrelated edits preserve the chosen button and never chan
     assert.equal(saved.at(-1).button,config.button);
     assert.equal(saved.at(-1).confirm,false);
     assert.equal(form.data.tap,"open");
-    assert(!("advanced" in saved.at(-1)));
+    assert(!("lock_badge" in saved.at(-1)));
   }
   f.event(form,"value-changed",{value:{...form.data,button:undefined}});
   assert(!("button" in saved.at(-1)));
@@ -1398,13 +1399,13 @@ test("editor keeps HA panel order and removes direct commands only on deliberate
   const section=name=>form.schema.find(s=>s.name===name).schema;
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
-  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","advanced"]);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","batteries","lock_badge"]);
   assert(!form.schema[0].required && !form.schema[1].required);
   delete f.hass.states[config.contact];e.hass=f.hass;
   edit({door_style:"glass"});assert.equal(saved.button,config.button);assert.equal(saved.confirm,false);
   assert.equal(saved.badge_action.action,"lock");
   edit({contact:undefined});
-  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","advanced"]);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","batteries","lock_badge"]);
   assert(!visible(section("appearance")).includes("swing"));
   assert.deepEqual(visible(section("interactions")),["tap","hold_action","badge_tap"]);
   assert.equal(section("interactions")[1].context.entity_id,"lock");
@@ -1574,16 +1575,15 @@ test("neutral conditions are optional, localised, lock-specific and independent 
   const f=fixture(t), editor=f.card.constructor.getConfigElement();
   editor.hass=f.hass; editor.setConfig({contact:config.contact}); f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
-  const advanced=()=>form.schema.find(s=>s.name==="advanced");
-  const field=()=>advanced().schema.find(s=>s.name==="neutral_conditions");
-  assert.equal(advanced().visible,true);
-  assert.equal(field().visible,false);
-  assert(!advanced().expanded);
-  assert(advanced().flatten);
+  const lockPanel=()=>form.schema.find(s=>s.name==="lock_badge");
+  const field=()=>lockPanel().schema.find(s=>s.name==="neutral_conditions");
+  assert.equal(lockPanel().visible,false);
+  assert(!lockPanel().expanded);
+  assert(lockPanel().flatten);
   const visibility=[{condition:"user",users:["u"]}];
   editor.setConfig({lock:config.lock,visibility});
-  assert.equal(advanced().visible,true);
-  assert.equal(form.computeLabel(advanced()),"Erweitert");
+  assert.equal(lockPanel().visible,true);
+  assert.equal(form.computeLabel(lockPanel()),"Schlosssymbol");
   assert.equal(form.computeHelper(field()),"");
   assert(field().selector.condition);
   const label=form.computeLabel(field());
@@ -1593,14 +1593,14 @@ test("neutral conditions are optional, localised, lock-specific and independent 
   assert.equal(label.style.color,"");
   editor.hass={...f.hass,language:"fr"};
   assert.match(form.computeLabel(field()).textContent,/gray/);
-  assert.equal(form.computeLabel(advanced()),"Advanced");
+  assert.equal(form.computeLabel(lockPanel()),"Lock badge");
   assert.equal(form.computeHelper(field()),"");
   let saved;
   editor.addEventListener("config-changed",e=>saved=e.detail.config);
   for(const value of [neutralRules,[]]){
     f.event(form,"value-changed",{value:{...form.data,neutral_conditions:value}});
     assert.equal(saved.neutral_conditions,value.length?value:undefined);
-    assert(!("advanced" in saved));
+    assert(!("lock_badge" in saved));
     assert.equal(saved.visibility,visibility);
     assert.equal(saved.lock,config.lock);
     assert.equal(form.data.tap,"lock");
@@ -1847,4 +1847,74 @@ test("early taps wait for the native More Info components once and never open a 
     f.card.hass=undefined;assert(f.target.hidden);assert(!f.find("ha-adaptive-dialog"));
     f.refresh();assert(!f.target.hidden);
   }
+});
+
+test("Always shows the most urgent battery in either order and keeps lock color independent",t=>{
+  const f=batteryFixture(t),badge=f.find("#batteryBadge");
+  const lockColor=f.find("#badge").style.getPropertyValue("--status");
+  f.card.setConfig({...config,battery_badge:"always"});
+  assert(f.target.hidden);
+  f.add("sensor.contact","100","contact");f.add("sensor.lock","100");
+  for(const [contact,lock,icon,warning] of [
+    ["100","5","alert-variant-outline",true],["5","100","alert-variant-outline",true],
+    ["80","40","40",false],["15","10","10",true],["0","unknown","alert-variant-outline",true],
+    ["unknown","90","90",false],["unavailable","5","alert-variant-outline",true],
+    ["unknown","unavailable","unknown",false],["98","100","",false],["40","20","20",true]
+  ]){
+    f.set("sensor.contact",contact);f.set("sensor.lock",lock);
+    assert(!f.target.hidden);
+    assert.equal(badge.querySelector("ha-state-icon").icon,"mdi:battery"+(icon?"-"+icon:""));
+    assert.equal(badge.style.getPropertyValue("--status"),warning?"var(--warning-color)":"var(--state-inactive-color)");
+    assert.equal(f.find("#badge").style.getPropertyValue("--status"),lockColor);
+  }
+  assert(!f.actions.length&&!f.calls.length);
+});
+
+test("Always puts warnings before healthy readings and opens either sensor after selection",t=>{
+  const f=batteryFixture(t);
+  for(const tag of ["ha-adaptive-dialog","ha-list-item-button"]){
+    f.w.customElements.define(tag,class extends f.w.HTMLElement{});
+  }
+  f.card.setConfig({...config,battery_badge:"always"});
+  f.add("sensor.contact","100","contact");f.add("sensor.lock","5");f.refresh();
+  const open=()=>{f.button.click();return f.find("ha-adaptive-dialog")};
+  let chooser=open();
+  assert.equal(chooser.headerTitle,"Batterien");
+  assert.deepEqual(Array.from(chooser.children,row=>row.headline),["Schloss","Türkontakt"]);
+  assert.equal(chooser.firstElementChild.supportingText,"Niedriger Batteriestand");
+  assert.equal(chooser.lastElementChild.supportingText,undefined);
+  chooser.lastElementChild.click();f.event(chooser,"closed");
+  assert.deepEqual(f.details,["sensor.contact"]);
+  f.set("sensor.lock","90");chooser=open();assert.equal(chooser.children.length,2);
+  f.set("sensor.contact","unknown");assert(!chooser.isConnected);
+  chooser=open();assert.equal(chooser.lastElementChild.textContent,"Unbekannt");
+  f.card.setConfig({...config,battery_badge:"never"});assert(!chooser.isConnected);
+  assert(!f.actions.length&&!f.calls.length);
+});
+
+test("Always keeps manufacturer flags authoritative and handles a single binary battery",t=>{
+  const f=batteryFixture(t);
+  f.card.setConfig({lock:config.lock,battery_badge:"always"});
+  const icon=()=>f.find("#batteryBadge ha-state-icon").icon;
+  f.add("binary_sensor.low","on");f.refresh();assert.equal(icon(),"mdi:battery-alert");
+  f.button.click();assert.deepEqual(f.details,["binary_sensor.low"]);
+  f.set("binary_sensor.low","off");assert.equal(icon(),"mdi:battery");
+  f.set("binary_sensor.low","unavailable");assert.equal(icon(),"mdi:battery-unknown");
+  f.add("sensor.level","31");f.set("binary_sensor.low","on");
+  assert.equal(icon(),"mdi:battery-alert");
+  f.set("binary_sensor.low","off");f.set("sensor.level","15");
+  assert.equal(f.find("#batteryBadge").style.getPropertyValue("--status"),"var(--state-inactive-color)");
+  f.set("binary_sensor.low","unknown");
+  assert.equal(f.find("#batteryBadge").style.getPropertyValue("--status"),"var(--warning-color)");
+});
+
+test("Never suppresses battery interactions, returning to low shows only the affected sensor",t=>{
+  const f=batteryFixture(t);
+  f.add("sensor.contact","95","contact");f.add("sensor.lock","2");f.refresh();
+  f.card.setConfig({...config,battery_badge:"never"});
+  assert(f.target.hidden&&f.button.inert);f.button.click();assert(!f.details.length);
+  f.card.setConfig(config);assert(!f.target.hidden);
+  f.button.click();assert.deepEqual(f.details,["sensor.lock"]);
+  f.set("sensor.lock","90");assert(f.target.hidden);
+  assert.throws(()=>f.card.setConfig({...config,battery_badge:"invalid"}),/battery badge mode/);
 });

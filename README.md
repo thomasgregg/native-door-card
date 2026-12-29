@@ -18,7 +18,7 @@ Choose the door style, windows, handle and opening direction in the visual edito
 
 <div align="center">
 
-[Setup](#set-up-your-door) · [Battery warnings](#battery-warnings) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
+[Setup](#set-up-your-door) · [Batteries](#batteries) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
 
 </div>
 
@@ -38,7 +38,7 @@ You can also go to **Settings → Marketplace → Add from link** and paste `htt
 <details>
 <summary>Manual installation</summary>
 
-Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/latest/download/native-door-card.js) and copy it to `/config/www/native-door-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-door-card.js?v=2.1.0-beta.1` as a JavaScript module. Change the version in the URL when you update the file.
+Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/download/v2.1.0-beta.2/native-door-card.js) and copy it to `/config/www/native-door-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-door-card.js?v=2.1.0-beta.2` as a JavaScript module. Change the version in the URL when you update the file.
 
 </details>
 
@@ -68,13 +68,21 @@ Under **Appearance**, choose a style and switch between inside and outside views
 
 For a contact, choose a binary sensor that reports `on` when open and `off` when closed. A stationary door without a contact gives no information about its physical position.
 
-## Battery warnings
+## Batteries
 
-A battery badge appears in the upper left only when the door contact or lock reports a low battery. Tap it to open the affected sensor in Home Assistant’s **More info** dialog. If both batteries are low, choose the device first. The lock badge and door actions stay independent.
+Under **Batteries → Show battery badge**, choose when to display the upper-left badge. The lock badge and door actions stay independent.
 
-The card looks for battery sensors on each selected device. A low-battery binary sensor takes priority. If its state is unavailable or the device has no such sensor, a valid battery level of **20% or less** triggers the warning. Missing and unknown readings never count as zero.
+| Setting | What you see | Tap the badge |
+| --- | --- | --- |
+| **Only when low** (default) | A warning when either battery is low | Check the low battery or choose between two low batteries |
+| **Always** | The lowest available charge in a neutral color. A low battery takes priority and uses the theme’s warning color. | Check both batteries, with the most urgent first |
+| **Never** | No battery badge. Your sensor choices are saved. | — |
 
-If the battery belongs to another device or several readings match, select the battery sensor under **Advanced**. This overrides automatic detection for that device. Clear the field to restore automatic detection.
+With one reading, tapping opens that sensor’s **More info** dialog directly. With two, select a device to see its details. For example, a lock at 100% and a contact at 5% show a warning with the contact first.
+
+The card looks for battery sensors on each selected device. A low-battery binary sensor takes priority. If its state is unavailable or the device has no such sensor, a valid battery level of **20% or less** triggers the warning. Unknown readings never count as zero. In **Always** mode a question mark means no detected battery has a known state. Without a detected battery, the badge stays hidden.
+
+If the battery belongs to another device or several readings match, select the battery sensor under **Batteries**. Clear the field to restore automatic detection.
 
 ## Lock states
 
@@ -96,7 +104,7 @@ The examples use the default light theme. Home Assistant supplies the colors and
 
 ### When an unlocked door is expected
 
-With a lock selected, expand **Advanced** below **Interactions**. Under **Show the unlocked badge in gray when**, choose **Add condition**. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
+With a lock selected, expand **Lock badge**. Under **Show the unlocked badge in gray when**, choose **Add condition**. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
 
 - Choose a time, entity state or group to build a rule visually.
 - Choose **Template** to write and test a Jinja expression in Home Assistant's code editor.
@@ -233,6 +241,7 @@ handle_style: pull
 | `contact` | `binary_sensor.*` | Omit for lock only |
 | `lock` | `lock.*` | Omit for contact only |
 | `button` | `button.*` for releasing the latch | No override |
+| `battery_badge` | Show the battery badge when `low`, `always` or `never` | `low` |
 | `contact_battery` | Battery percentage sensor or low-battery binary sensor for the door contact | Same device |
 | `lock_battery` | Battery percentage sensor or low-battery binary sensor for the lock | Same device |
 | `grid_options` | Home Assistant Sections layout | `columns: 6`, `rows: auto` |
