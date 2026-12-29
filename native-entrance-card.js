@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.3.0
+ * Native Entrance Card · 0.4.0-beta.1
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -35,7 +35,7 @@ const MECHANISMS = ["hinged", "pivot"];
 const WINDOWS = ["none", "left", "right", "both"];
 const HANDLES = ["pull", "lever", "knob"];
 const DEFAULTS = {
-  door_style: "modern", side_windows: "both", frosted: false, view: "inside", other_handle: "lever",
+  door_style: "modern", side_windows: "both", frosted: false, view: "inside", neutral_conditions: [],
   opening_mechanism: "hinged", handle_style: "pull", cylinder: false, follow_sun: false,
   confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
@@ -91,6 +91,7 @@ const en = {
   door_style: "Door style", modern: "Modern", classic: "Classic", wood: "Wood", glass: "Glass", oak: "Natural oak",
   side_windows: "Side windows", both: "Both", noWindows: "None", frosted: "Frosted side windows",
   follow_sun: "Follow the sun",
+  neutral_conditions: "Show the unlocked badge in gray when",
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
   handle: "Handle position", right: "Right", left: "Left",
@@ -127,6 +128,7 @@ const de = {
   door_style: "Türstil", modern: "Modern", classic: "Klassisch", wood: "Holz", glass: "Glas", oak: "Eiche natur",
   side_windows: "Seitenfenster", both: "Beide", noWindows: "Keine", frosted: "Seitenfenster aus Milchglas",
   follow_sun: "Sonnenstand folgen",
+  neutral_conditions: "Entriegeltes Schloss grau anzeigen, wenn",
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
   handle: "Griffposition", right: "Rechts", left: "Links",
@@ -172,7 +174,7 @@ function validate(config) {
       typeof config.follow_sun !== "boolean") {
     throw new Error("Invalid entrance appearance");
   }
-  if (!HANDLES.includes(config.handle_style) || !HANDLES.includes(config.other_handle) ||
+  if (!HANDLES.includes(config.handle_style) || (config.other_handle != null && !HANDLES.includes(config.other_handle)) ||
       typeof config.cylinder !== "boolean") {
     throw new Error("Invalid door hardware");
   }
@@ -185,17 +187,6 @@ function validate(config) {
     if (!INFO_ACTIONS.includes(config[field]?.action)) throw new Error("Invalid " + field);
   }
   return config;
-}
-
-// Keep the same physical entrance when changing sides in the editor.
-// YAML positions are relative to the viewer.
-function oppositeSide(cfg) {
-  const mirror = side => side === "left" ? "right" : side === "right" ? "left" : side;
-  return {
-    handle: mirror(cfg.handle), side_windows: mirror(cfg.side_windows),
-    swing: cfg.swing === "toward" ? "away" : "toward",
-    handle_style: cfg.other_handle, other_handle: cfg.handle_style,
-  };
 }
 
 // HA selects the light or dark image for each box. The live preview alone
@@ -247,12 +238,12 @@ class EntranceEditor extends HTMLElement {
         event.stopPropagation();
         const value = { ...event.detail.value };
         const old = { ...DEFAULTS, ...this._config };
-        if (value.view && value.view !== old.view) Object.assign(value, oppositeSide(old));
-        if (value.side_windows === "none") delete value.frosted;
         if (value.color === "oak" && old.door_style === "wood") delete value.color;
         const config = { ...this._config };
         delete config.confirm_text; // Retired card option in older dashboards.
         for (const key of [...Object.keys(DOMAINS), ...Object.keys(DEFAULTS)]) {
+          // ha-form sends every field. Keep explicit defaults and hidden preferences intact.
+          if (value[key] === this._formData[key]) continue;
           if (value[key] == null || value[key] === "" ||
               JSON.stringify(value[key]) === JSON.stringify(DEFAULTS[key])) delete config[key];
           else config[key] = value[key];
@@ -264,7 +255,8 @@ class EntranceEditor extends HTMLElement {
           if (badgeTap === "more-info") delete config.badge_action;
           else config.badge_action = { action: badgeTap };
         }
-        if (config.badge_action?.action === "navigate") {
+        if (config.badge_action?.action === "navigate" &&
+            (badgeTap !== this._formData.badge_tap || value.badge_path !== this._formData.badge_path)) {
           config.badge_action = { ...config.badge_action, navigation_path: value.badge_path || "" };
         }
         if (!config.lock) {
@@ -289,8 +281,10 @@ class EntranceEditor extends HTMLElement {
         // A previous opt-out of confirmation belongs to that specific opener.
         if (tap === "open" && (tap !== previousTap || !sameDoor ||
             config.button !== old.button)) delete config.confirm;
-        if (tap === defaultTap(config)) delete config.tap;
-        else config.tap = tap;
+        if (!sameDoor || config.button !== old.button || tap !== previousTap) {
+          if (tap === defaultTap(config)) delete config.tap;
+          else config.tap = tap;
+        }
         this.setConfig(config);
         emit(this, "config-changed", { config: { ...this._config } });
       });
@@ -302,7 +296,7 @@ class EntranceEditor extends HTMLElement {
     const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
       opening_mechanism: DEFAULTS.opening_mechanism,
       door_style: DEFAULTS.door_style, view: DEFAULTS.view, side_windows: DEFAULTS.side_windows,
-      follow_sun: DEFAULTS.follow_sun, frosted: false, other_handle: DEFAULTS.other_handle, handle_style: DEFAULTS.handle_style, cylinder: false,
+      follow_sun: DEFAULTS.follow_sun, frosted: false, handle_style: DEFAULTS.handle_style, cylinder: false,
       ...this._config, tap: tapFor(this._config),
       badge_tap: this._config.badge_action?.action ?? "more-info",
       badge_path: this._config.badge_action?.navigation_path };
@@ -326,11 +320,17 @@ class EntranceEditor extends HTMLElement {
     const unavailable = data.tap === "open" && !offerOpen;
     if (unavailable) data.tap = "";
     form.hass = this._hass;
-    const key = [t.door, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor,
+    const lang = this._hass.language || this._hass.locale?.language || "en";
+    const key = [lang, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor,
       data.side_windows === "none", !!data.button, nativeOpen,
       code, showButton, offerOpen].join("/");
     if (this._schemaKey !== key) {
       this._schemaKey = key;
+      // The automation picker uses the config translations even on a dashboard.
+      if (data.lock && this._translationLanguage !== lang) {
+        this._translationLanguage = lang;
+        this._hass.loadFragmentTranslation?.("config")?.catch(() => {});
+      }
       const action = (name, field) => ({
         name, selector: { ui_action: { actions: INFO_ACTIONS, default_action: "more-info" } },
         context: { entity_id: field },
@@ -401,12 +401,16 @@ class EntranceEditor extends HTMLElement {
             boxes("handle_style", HANDLES), boxes("handle", ["left", "right"]),
             { name: "cylinder", selector: { boolean: {} } },
             { name: "follow_sun", selector: { boolean: {} } },
+            { name: "neutral_conditions", visible: !!data.lock, selector: { condition: {} } },
           ] },
         { type: "expandable", visible: configured, name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
       ];
     }
-    if (this._last !== this._config || form.data?.tap !== data.tap) { form.data = data; this._last = this._config; }
+    if (this._last !== this._config || form.data?.tap !== data.tap) {
+      this._formData = form.data = data;
+      this._last = this._config;
+    }
   }
 }
 
@@ -812,6 +816,18 @@ function connected(hass) {
   return !!hass && hass.connected !== false && hass.connection?.connected !== false;
 }
 
+// Core treats an empty AND as true, including while editing a new group.
+// Require a populated rule before allowing the unlocked color to change.
+function populatedConditions(rows) {
+  if (!Array.isArray(rows)) return false;
+  const active = rows.filter(row => row?.enabled !== false);
+  return active.length > 0 && active.every(row => {
+    if (!row) return false;
+    if (!["and", "or", "not"].includes(row.condition)) return true;
+    return populatedConditions(Array.isArray(row.conditions) ? row.conditions : [row.conditions]);
+  });
+}
+
 function hasInfoAction(action, id) {
   return action.action === "more-info" ? !!(action.entity || id) :
     action.action === "navigate" && !!action.navigation_path;
@@ -907,7 +923,16 @@ class EntranceCard extends HTMLElement {
     cancelAnimationFrame(this._animation);
     this._clearWarning();
     const normalized = normalizeConfig(config);
-    const cfg = validate({ ...DEFAULTS, ...normalized, tap: normalized.tap ?? defaultTap(normalized) });
+    const cfg = { ...DEFAULTS, ...normalized, tap: normalized.tap ?? defaultTap(normalized) };
+    try {
+      validate(cfg);
+    } catch (error) {
+      this._stopBadgeWatch();
+      throw error;
+    }
+    const conditions = cfg.neutral_conditions;
+    this._badgeRule = cfg.lock && populatedConditions(conditions)
+      ? JSON.stringify([cfg.lock, conditions]) : undefined;
     cfg.tap = tapFor(cfg);
     this._config = cfg;
     if (!cfg.follow_sun) this._night = undefined;
@@ -927,6 +952,7 @@ class EntranceCard extends HTMLElement {
       this._last = undefined;
       this._clearWarning();
     }
+    if (!value) this._stopBadgeWatch();
     if (!connected(value) || (this._pending && (this._pending.connection !== value?.connection ||
         this._pending.user !== value?.user?.id))) {
       this._pending = undefined;
@@ -941,12 +967,56 @@ class EntranceCard extends HTMLElement {
   }
   disconnectedCallback() {
     this._pending = undefined;
+    this._stopBadgeWatch();
     this._clearWarning();
     this._display = undefined;
     this._last = undefined;
     this._motion = undefined;
     cancelAnimationFrame(this._animation);
     pressChanges.removeEventListener("change", this._refresh);
+  }
+
+  _stopBadgeWatch() {
+    const watch = this._badgeWatch;
+    this._badgeWatch = undefined;
+    // The card can disappear before Core acknowledges the subscription.
+    watch?.subscription?.then(unsubscribe => unsubscribe?.()).catch(() => {});
+  }
+
+  // Use the same Core subscription as HA's automation editor. No client-side
+  // timers or template evaluation. Only a current, error-free true can mute red.
+  _syncBadgeWatch(live) {
+    const { connection, user } = this._hass;
+    const rule = live.online && live.lock === "unlocked" && this._badgeRule;
+    if (!rule || !connection?.subscribeMessage) {
+      this._stopBadgeWatch();
+      return;
+    }
+    const current = this._badgeWatch;
+    if (current?.rule === rule && current.connection === connection && current.user === user?.id) return;
+    this._stopBadgeWatch();
+    const watch = { connection, user: user?.id, rule, neutral: false };
+    this._badgeWatch = watch;
+    watch.subscription = this._subscribeBadge(watch);
+  }
+
+  async _subscribeBadge(watch) {
+    try {
+      return await watch.connection.subscribeMessage(message => {
+        if (this._badgeWatch !== watch) return;
+        watch.neutral = message.result === true && message.error === undefined && !message.template_errors?.length;
+        this._render();
+      }, {
+        type: "subscribe_condition",
+        condition: { condition: "and", conditions: this._config.neutral_conditions },
+      });
+    } catch {
+      // Unsupported or incomplete conditions retain the normal badge until edited.
+      if (this._badgeWatch === watch && watch.neutral) {
+        watch.neutral = false;
+        this._render();
+      }
+    }
   }
 
   async _bind() {
@@ -1060,6 +1130,8 @@ class EntranceCard extends HTMLElement {
     const hass = this._hass, cfg = this._config, t = language(hass);
     if (!this._parts.setup.hidden) this._parts.setup.textContent = t.setup;
     const live = readState(hass, cfg);
+    if (this._badgeRule || this._badgeWatch) this._syncBadgeWatch(live);
+    const neutral = this._badgeWatch?.neutral === true;
     // Keep only the presentation across reconnects. Actions always read live HA state.
     if (live.online) this._display = live;
     const s = live.online || !this._display ? live :
@@ -1097,7 +1169,7 @@ class EntranceCard extends HTMLElement {
     const name = s.lockObj?.attributes?.friendly_name || t.door;
     const interactive = this._interactive();
     const key = [s.contact, s.lock, s.lockObj?.attributes?.icon, s.button, s.online, s.canPress,
-      s.protectedLock, code, command, this._warning, dark, night, name, hass.language, t.door, interactive].join("|");
+      s.protectedLock, code, command, this._warning, neutral, dark, night, name, hass.language, t.door, interactive].join("|");
     if (key === this._last) return;
     this._last = key;
     this._card.classList.toggle("dark", dark);
@@ -1111,7 +1183,8 @@ class EntranceCard extends HTMLElement {
     icon.icon = this._warning ? "mdi:lock-alert" : conflict || locking ? "mdi:lock-clock" :
       s.lock === "unknown" || s.lock === "unavailable" ? "mdi:lock-question" : undefined;
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
-      conflict || locking ? "var(--disabled-color)" : lockColor(s.lock));
+      conflict || locking ? "var(--disabled-color)" :
+      neutral ? "var(--state-inactive-color)" : lockColor(s.lock));
     const canTap = interactive && (s.contact === "on" ? hasInfoAction(cfg.open_action, cfg.contact) :
       cfg.tap === "open" ? !busy && (s.canPress ||
         (s.protectedLock && s.known && CONFIRMED.has(s.lock))) : cfg.tap !== "none" && !!cfg[cfg.tap]);

@@ -19,7 +19,7 @@ The **door contact** moves the door on screen. The **lock** controls the badge i
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.3.0` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.0-beta.1` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -53,6 +53,28 @@ The examples use the default light theme. Home Assistant supplies the colors and
 | ![Red alert](docs/images/badges/jammed.svg) | `jammed` | The lock reports a jam. Check the mechanism. |
 | ![Grey question mark](docs/images/badges/unknown.svg) | `unknown` | Home Assistant has no definite lock state yet. |
 | ![Grey question mark](docs/images/badges/unknown.svg) | `unavailable` | The lock is unavailable or the configured entity is missing. The normal icon returns on recovery. |
+
+### When an unlocked door is expected
+
+Under **Appearance → Show the unlocked badge in gray when**, choose **Add condition**. Use Home Assistant's condition picker to select a time, entity state, template or group. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
+
+Separate conditions must all match. To match **either** of two conditions, add an **Or** group and place both inside it. For example, this rule uses gray when someone is home or between 06:00 and 22:00, even if everyone is out.
+
+```yaml
+neutral_conditions:
+  - condition: or
+    conditions:
+      - condition: numeric_state
+        entity_id: zone.home
+        above: 0
+      - condition: time
+        after: "06:00:00"
+        before: "22:00:00"
+```
+
+For the same rule with a **Template** condition, enter `{{ states('zone.home') | int(0) > 0 or 6 <= now().hour < 22 }}`.
+
+No conditions are set by default. The regular unlocked color stays in use while Home Assistant is disconnected, waiting for a result or reporting an error. Empty or disabled-only groups also keep the regular color. The conditions do not affect other lock states, warnings, gestures or confirmations.
 
 ### When the badge changes temporarily
 
@@ -89,20 +111,22 @@ For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot d
 
 <img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
 
-Choose the side you are looking from. **Toward you** and **Away from you** describe the swing from that side. The door above opens into the house.
+**Viewing side** changes only the scene behind the door. Your handle, side windows and opening direction stay as selected. **Toward you** and **Away from you** describe the swing from your viewpoint.
+
+The image above shows two separately configured views of a door that opens into the house. To recreate it, set the handle and side window on opposite sides in the two cards and choose these directions.
 
 | Viewing side | Opening direction | Handle position in this example |
 | --- | --- | --- |
 | Inside | Toward you | Right |
 | Outside | Away from you | Left |
 
-Switching sides in the editor mirrors the handle and side windows, swaps the two handle styles and reverses the swing. When editing YAML directly, set these values together. The opening angle is illustrative. Clear the door color to restore the default for the selected style.
+Older cards keep their saved appearance. The editor preserves the legacy `other_handle` value but no longer swaps it with `handle_style`. Clear the door color to restore the default for the selected style.
 
 ### Glass and side windows
 
 From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway, with warmer lighting at night. The view stays in place as the door swings. Only the glass has a subtle tint.
 
-Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear.
+Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear. If you hide the side windows, the editor remembers this setting for when you show them again.
 
 ### Theme and daylight
 
@@ -147,7 +171,6 @@ view: outside
 swing: away
 handle: left
 handle_style: pull
-other_handle: lever
 ```
 
 ### Entities and layout
@@ -175,7 +198,7 @@ Set at least one of `contact` and `lock`. Use **Fit height to content** for auto
 | `frosted` | `true`, `false` for frosted side windows | `false` |
 | `handle` | `left`, `right` | `right` |
 | `handle_style` | `pull`, `lever`, `knob` on the visible side | `pull` |
-| `other_handle` | `pull`, `lever`, `knob` on the opposite side | `lever` |
+| `neutral_conditions` | List of [Home Assistant conditions](https://www.home-assistant.io/docs/scripts/conditions/) for the unlocked badge | None |
 | `cylinder` | `true`, `false` to show the key cylinder | `false` |
 | `follow_sun` | `true`, `false` to use solar scenery | `false` |
 

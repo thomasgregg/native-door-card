@@ -421,7 +421,7 @@ test("native editor changes options with capability and clears lock-only fields"
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
-  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
+  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun","neutral_conditions"]);
   assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
@@ -864,9 +864,9 @@ test("HA spring preserves momentum across reversal, responds to reduced motion a
   f.d.body.append(f.card);assert.equal(f.face(),closed);
 });
 
-test("the editor mirrors the physical entrance without losing actions, colour or the other handle",t=>{
+test("view edits keep hardware, direction and windows, even when frosting is temporarily hidden",t=>{
   const f=fixture(t), e=f.card.constructor.getConfigElement();
-  const base={...config,badge_action:{action:"lock"},side_windows:"left",frosted:true,color:"#dddddd"};
+  const base={...config,badge_action:{action:"lock"},side_windows:"left",frosted:true,color:"#dddddd",other_handle:"pull"};
   e.hass=f.hass;e.setConfig(base);f.d.body.append(e);
   const form=e.querySelector("ha-form");
   const field=name=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name===name);
@@ -874,18 +874,16 @@ test("the editor mirrors the physical entrance without losing actions, colour or
   e.addEventListener("config-changed",ev=>saved=JSON.parse(JSON.stringify(ev.detail.config)));
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   edit({view:"outside"});
-  assert.equal(saved.side_windows,"right");
-  assert.equal(saved.handle,"left");assert.equal(saved.swing,"away");
-  assert.equal(saved.handle_style,"lever");assert.equal(saved.other_handle,"pull");
+  assert.deepEqual(saved,{...base,view:"outside"});
   edit({view:"inside"});assert.deepEqual(saved,base);
   edit({handle_style:"knob"});edit({view:"outside"});
-  edit({handle_style:"pull"});edit({view:"inside"});
+  assert.equal(saved.handle_style,"knob");edit({view:"inside"});
   assert.equal(saved.handle_style,"knob");assert.equal(saved.other_handle,"pull");
   assert.equal(saved.badge_action.action,"lock");assert.equal(form.data.confirm,true);
-  edit({side_windows:"none"});assert.equal(field("frosted").visible,false);assert(!saved.frosted);
+  edit({side_windows:"none"});assert.equal(field("frosted").visible,false);assert(saved.frosted);
   assert(field("follow_sun"));assert.equal(form.data.follow_sun,false);
   edit({follow_sun:true});assert.equal(saved.follow_sun,true);
-  edit({side_windows:"both"});assert.equal(field("frosted").visible,true);assert(!form.data.frosted);
+  edit({side_windows:"both"});assert.equal(field("frosted").visible,true);assert(form.data.frosted);
   assert.equal(saved.follow_sun,true);
   edit({follow_sun:false});assert(!("follow_sun" in saved));assert.equal(saved.badge_action.action,"lock");
   edit({door_style:"wood",color:undefined});assert.equal(field("color").selector.ui_color.default_color,"oak");
@@ -1358,8 +1356,8 @@ test("opening labels stay relative to the viewer through side and language chang
       editor.setConfig({...config,view,swing,handle:"left",badge_action:{action:"lock"}});
       check(swing);
       flip(view==="inside"?"outside":"inside");
-      check(swing==="toward"?"away":"toward");
-      assert.equal(saved.handle,undefined);
+      check(swing);
+      assert.equal(saved.handle,"left");
       assert.equal(saved.badge_action.action,"lock");
       flip(view);
       check(swing);
@@ -1417,5 +1415,184 @@ test("lock outage clears conflict warnings and does not confuse a missing contac
   f.update("unavailable","unlocked");assert.equal(f.icon(),"unlocked");
   f.update("unknown","locked");assert.equal(f.icon(),"locked");
   f.card.setConfig({contact:config.contact});assert(f.find(".badge-target").hidden);
+  assert.equal(f.calls.length,0);
+});
+
+const neutralRules = [{condition:"or",conditions:[
+  {condition:"numeric_state",entity_id:"zone.home",above:0},
+  {condition:"time",after:"06:00:00",before:"22:00:00"},
+]}];
+
+test("each appearance and interaction edit preserves every unrelated setting",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass;
+  f.d.body.append(editor);
+  let saved;
+  editor.addEventListener("config-changed",e=>saved=JSON.parse(JSON.stringify(e.detail.config)));
+  const base={...config,view:"inside",door_style:"glass",side_windows:"left",frosted:true,
+    color:"#373f45",handle:"left",handle_style:"knob",other_handle:"lever",cylinder:true,
+    opening_mechanism:"pivot",swing:"away",follow_sun:true,neutral_conditions:neutralRules,
+    tap:"open",confirm:false,badge_action:{action:"lock"},badge_hold_action:{action:"none"},
+    hold_action:{action:"navigate",navigation_path:"/home"},open_action:{action:"none"},
+    grid_options:{columns:6,rows:"auto"},visibility:[{condition:"user",users:["u"]}]};
+  const form=()=>editor.querySelector("ha-form");
+  const edit=patch=>f.event(form(),"value-changed",{value:{...form().data,...patch}});
+  const variants={
+    color:["teal","#123456",undefined],neutral_conditions:[[{condition:"template",value_template:"{{ true }}"}],[]],
+    confirm:[true],open_action:[{action:"navigate",navigation_path:"/garden"}],
+    hold_action:[{action:"none"}],badge_hold_action:[{action:"navigate",navigation_path:"/door"}],
+    tap:["none","contact","lock"],
+  };
+  const defaults={door_style:"modern",side_windows:"both",view:"inside",opening_mechanism:"hinged",
+    swing:"toward",handle_style:"pull",handle:"right",cylinder:false,frosted:false,follow_sun:false,confirm:true};
+  editor.setConfig(structuredClone(base));
+  for(const field of form().schema.find(s=>s.name==="appearance").schema){
+    const choices=field.selector.select?.options.map(o=>o.value) ??
+      (field.selector.boolean ? [true,false] : variants[field.name]);
+    assert(choices,field.name);
+    variants[field.name]=choices;
+  }
+  for(const [key,choices] of Object.entries(variants))for(const choice of choices){
+    if(choice===base[key]) continue;
+    editor.setConfig(structuredClone(base));
+    saved=undefined;
+    edit({[key]:choice});
+    const expected={...base,[key]:choice};
+    if(choice===defaults[key] || choice?.length===0) delete expected[key];
+    assert.deepEqual(saved,expected,key+" "+JSON.stringify(choice));
+    editor.setConfig(saved);
+    assert.deepEqual(JSON.parse(JSON.stringify(form().data[key]??[])),choice??[],key);
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("every viewing side change keeps selected geometry and hardware across repeated edits",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass; f.d.body.append(editor);
+  let saved;
+  editor.addEventListener("config-changed",ev=>saved=JSON.parse(JSON.stringify(ev.detail.config)));
+  for(const view of ["inside","outside"])for(const handle of ["left","right"])
+  for(const handle_style of ["knob","lever","pull"])for(const swing of ["away","toward"])
+  for(const opening_mechanism of ["pivot","hinged"])for(const side_windows of ["left","right","none","both"])
+  for(const door_style of ["wood","classic","glass","modern"]){
+    const initial={...config,door_style,handle,handle_style,swing,opening_mechanism,side_windows,frosted:true,
+      neutral_conditions:neutralRules,confirm:false};
+    editor.setConfig({...initial,view});
+    const form=editor.querySelector("ha-form");
+    for(const next of [view==="inside"?"outside":"inside",view]){
+      f.event(form,"value-changed",{value:{...form.data,view:next}});
+      assert.deepEqual({view:"inside",...saved},{...initial,view:next});
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("neutral conditions are optional, localised, lock-specific and independent of dashboard visibility",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass; editor.setConfig({contact:config.contact}); f.d.body.append(editor);
+  const form=editor.querySelector("ha-form");
+  const field=()=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name==="neutral_conditions");
+  assert.equal(field().visible,false);
+  const visibility=[{condition:"user",users:["u"]}];
+  editor.setConfig({lock:config.lock,visibility});
+  assert.equal(field().visible,true);
+  assert(field().selector.condition);
+  assert.match(form.computeLabel(field()),/grau/);
+  editor.hass={...f.hass,language:"fr"};
+  assert.match(form.computeLabel(field()),/gray/);
+  let saved;
+  editor.addEventListener("config-changed",e=>saved=e.detail.config);
+  for(const value of [neutralRules,[]]){
+    f.event(form,"value-changed",{value:{...form.data,neutral_conditions:value}});
+    assert.equal(saved.neutral_conditions,value.length?value:undefined);
+    assert.equal(saved.visibility,visibility);
+    assert.equal(saved.lock,config.lock);
+    assert.equal(form.data.tap,"lock");
+  }
+});
+
+test("the native condition subscription only changes the unlocked color, never controls or warnings",async t=>{
+  const f=fixture(t,{neutral_conditions:neutralRules,...directBadge});
+  const subs=[];
+  f.hass.connection.subscribeMessage=async (send,message)=>{
+    const sub={send,message,stops:0};subs.push(sub);return ()=>sub.stops++;
+  };
+  const status=()=>f.find("#badge").style.getPropertyValue("--status");
+  const badge=f.find("ha-icon-button");
+  f.update();assert.equal(subs.length,0);
+  f.update("off","unlocked");
+  await new Promise(setImmediate);
+  const sub=subs[0],label=badge.label;
+  assert.deepEqual(JSON.parse(JSON.stringify(sub.message)),{type:"subscribe_condition",
+    condition:{condition:"and",conditions:neutralRules}});
+  assert.match(status(),/state-lock-unlocked/);
+  for(const msg of [{result:false},{result:"true"},{},{result:true,error:"invalid"},
+    {result:true,template_errors:["undefined variable"]}]){
+    sub.send({result:true});assert.equal(status(),"var(--state-inactive-color)");
+    assert.equal(f.icon(),"unlocked");assert.equal(badge.label,label);
+    assert.equal(badge.inert,false);
+    sub.send(msg);assert.match(status(),/state-lock-unlocked/);
+  }
+  sub.send({result:true});
+  f.card.setConfig({...config,...directBadge,neutral_conditions:structuredClone(neutralRules),view:"outside"});
+  f.hass.themes.darkMode=true;f.update();
+  assert.equal(subs.length,1);assert.equal(status(),"var(--state-inactive-color)");
+  assert.equal(f.calls.length,0);badge.click();assert.equal(f.calls[0][1],"lock");
+  assert.equal(f.icon(),"mdi:lock-clock");assert.equal(status(),"var(--disabled-color)");
+  f.update("on","locked");f.advance(3000);assert.equal(status(),"var(--warning-color)");
+  await new Promise(setImmediate);assert.equal(sub.stops,1);
+  for(const state of ["open","locked","jammed","locking","unlocking","opening","unknown","unavailable"]){
+    f.update("off",state);sub.send({result:true});
+    assert(status().includes(["unknown","unavailable"].includes(state)?"state-unavailable":"state-lock-"+state));
+  }
+  assert.equal(subs.length,1);
+  assert.equal(f.calls.length,1);
+});
+
+test("late condition results and pending subscriptions cannot cross edits, users, connections or removal",async t=>{
+  const f=fixture(t,{neutral_conditions:neutralRules});
+  const subs=[];
+  const subscribeMessage=send=>new Promise(resolve=>{
+    const sub={send,stops:0,finish:()=>resolve(()=>sub.stops++)};subs.push(sub);
+  });
+  const neutral=()=>f.find("#badge").style.getPropertyValue("--status")==="var(--state-inactive-color)";
+  f.hass.connection.subscribeMessage=subscribeMessage;
+  f.update("off","unlocked");
+  const rule=[{condition:"template",value_template:"{{ true }}"}];
+  for(const change of [
+    ()=>f.card.setConfig({...config,neutral_conditions:rule}),
+    ()=>{f.hass.user={id:"another"};f.update()},
+    ()=>{f.hass.connection={connected:true,subscribeMessage};f.update()},
+    ()=>{f.hass.connected=false;f.update();assert(!neutral());f.hass.connected=true;f.update()},
+    ()=>{f.card.remove();f.d.body.append(f.card)},
+    ()=>{f.update("off","locked");f.update("off","unlocked")},
+    ()=>f.card.setConfig(config),
+  ]){
+    const old=subs.at(-1);
+    old.send({result:true});assert(neutral());
+    change();assert(!neutral());
+    old.send({result:true});assert(!neutral());
+    old.finish();await new Promise(setImmediate);assert.equal(old.stops,1);
+  }
+  assert.equal(subs.length,7);
+  assert.equal(f.calls.length,0);
+});
+
+test("empty, disabled, unavailable or rejected rules keep the regular badge without retry loops",async t=>{
+  const f=fixture(t);
+  let attempts=0;
+  f.hass.connection.subscribeMessage=async()=>{attempts++;throw Error("unsupported")};
+  f.update("off","unlocked");
+  const disabled={condition:"template",value_template:"{{ true }}",enabled:false};
+  for(const neutral_conditions of [null,{},[],[disabled],[null],[{condition:"and",conditions:[]}],
+    [{condition:"or",conditions:[{condition:"and",conditions:[disabled]}]}]]){
+    f.card.setConfig({...config,neutral_conditions});
+    assert.equal(attempts,0);
+  }
+  f.card.setConfig({...config,neutral_conditions:neutralRules});
+  await new Promise(setImmediate);
+  for(let i=0;i<10;i++)f.update();
+  assert.equal(attempts,1);
+  assert.match(f.find("#badge").style.getPropertyValue("--status"),/state-lock-unlocked/);
   assert.equal(f.calls.length,0);
 });
