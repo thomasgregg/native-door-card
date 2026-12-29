@@ -99,7 +99,9 @@ A **grey badge with a question mark** means the lock state is uncertain. A faded
 
 ## Match your door
 
-Choose a **Door style** under **Appearance**. To recreate one of the four designs at the top, open its YAML example and replace the two entity IDs. The badge follows your lock automatically.
+<img src="docs/images/door-styles.webp" alt="Modern with two clear side windows, sage Classic with one frosted window, oak Wood viewed from outside, and blue Glass without side windows." width="100%">
+
+Choose a **Door style** under **Appearance**. To try one of these designs, open its YAML example below and replace the contact and lock entity IDs with your own.
 
 | Design and YAML | Door and windows | Hardware |
 | --- | --- | --- |
@@ -134,7 +136,7 @@ The YAML setting `swing` describes motion relative to the viewer. Changing the v
 | Inside | `swing: toward` | `swing: away` |
 | Outside | `swing: away` | `swing: toward` |
 
-The two cards above show a door that opens into the house. Choose **Opens inward** in both cards. Set the handle on the right when viewed from inside and on the left when viewed from outside. Mirror the side window as well.
+The four previews show the same door opening into the house. To recreate both views, choose **Opens inward** for each. For the inside view, put the lever on the right and the window on the left. For the outside view, put the pull on the left and the window on the right.
 
 Older cards keep their saved appearance. The editor preserves the legacy `other_handle` value but no longer swaps it with `handle_style`. Clear the door color to restore the default for the selected style.
 
@@ -144,11 +146,13 @@ From **Inside**, you see the garden and the path through the glass. From **Outsi
 
 Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear. If you hide the side windows, the editor remembers this setting for when you show them again.
 
+<img src="docs/images/side-windows.webp" alt="At night, clear and frosted side windows show the garden from inside and the hallway from outside. The glass in the open door stays clear." width="100%">
+
 ### Theme and daylight
 
 By default, the light theme shows daytime and the dark theme shows night. Turn on **Appearance → Follow the sun** (`follow_sun: true`) to let `sun.sun` control the scenery independently. You can keep a light dashboard after sunset or a dark dashboard during the day.
 
-<img src="docs/images/day-night.webp" alt="The same closed and locked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
+<img src="docs/images/day-night.webp" alt="The same open and unlocked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
 
 Until the first valid sun reading, the scenery follows the theme. If `sun.sun` later becomes unavailable, the card keeps the last known scenery.
 
