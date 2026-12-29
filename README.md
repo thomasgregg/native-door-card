@@ -2,13 +2,11 @@
 
 <div align="center">
 
-**See whether your door is closed and whether it’s locked.**
-
 [![Release](https://img.shields.io/github/v/release/thomasgregg/native-entrance-card?label=Release)](https://github.com/thomasgregg/native-entrance-card/releases/latest)
 [![Tests](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-<img src="docs/images/entrance.webp" alt="Did I lock the door? Classic, wood, glass and modern doors with different side windows and open and closed states. Badges show which doors are locked." width="100%">
+<img src="docs/images/entrance.gif" alt="Animated demo of the same entrance from inside and outside. Both views update as the door style, windows, color and daylight change. The door opens and closes, and the badges show the lock state." width="100%">
 
 </div>
 
@@ -126,7 +124,7 @@ Choose a **Door style** under **Appearance**. To try one of these designs, open 
 
 | Design and YAML | Door and windows | Hardware |
 | --- | --- | --- |
-| [Modern](examples/styles/modern.yaml) | Anthracite, clear windows on both sides | Long pull on the right |
+| [Modern](examples/styles/modern.yaml) | Anthracite, clear windows on both sides | Lever on the right |
 | [Classic](examples/styles/classic.yaml) | Sage `#83a695`, frosted window on the right | Lever on the left, key cylinder |
 | [Wood](examples/styles/wood.yaml) | Natural oak, two side windows seen from outside | Knob on the right, key cylinder |
 | [Glass](examples/styles/glass.yaml) | Blue `#2d5267`, glazed door without side windows | Lever on the left |
@@ -146,7 +144,7 @@ For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot d
 
 ### Viewing side and opening direction
 
-<img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
+<img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The inside view shows a lever on the right and a window on the left. The outside view shows a pull on the left and a window on the right." width="100%">
 
 Choose **Viewing side** first, then **Opening direction**. **Opens inward** means into the house. **Opens outward** means out of the house.
 

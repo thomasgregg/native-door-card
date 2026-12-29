@@ -2,3 +2,4 @@ type: custom:entrance-card
 contact: binary_sensor.front_door_contact
 lock: lock.front_door
 door_style: modern
+handle_style: lever
