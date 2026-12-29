@@ -38,9 +38,9 @@ For a contact, choose a binary sensor that reports `on` when open and `off` when
 
 ## Lock states
 
-<img src="docs/images/lock-states.webp" alt="The same door at night, closed and locked, closed and unlocked, open and unlocked, then closed with the lock unavailable." width="100%">
+<img src="docs/images/lock-states.webp" alt="The same door in the light theme, closed and locked, closed and unlocked, open and unlocked, then closed with the lock unavailable." width="100%">
 
-The cards above use the dark theme. The badge guide below uses the default light theme. Home Assistant supplies the colors and standard icons. A custom theme or entity icon can change how they look.
+The examples use the default light theme. Home Assistant supplies the colors and standard icons. A custom theme or entity icon can change how they look.
 
 | Badge | Lock state | What it means |
 | :---: | --- | --- |
@@ -87,7 +87,13 @@ Choose the side you are looking from. **Toward you** and **Away from you** descr
 
 Switching sides in the editor mirrors the handle and side windows, swaps the two handle styles and reverses the swing. When editing YAML directly, set these values together. The opening angle is illustrative. Clear the door color to restore the default for the selected style.
 
-**Follow the sun** uses `sun.sun` to switch scenery at sunrise and sunset. The card follows the theme until the first valid reading and remembers the last valid scenery during outages.
+### Theme and daylight
+
+By default, the light theme shows daytime and the dark theme shows night. Turn on **Appearance → Follow the sun** (`follow_sun: true`) to let `sun.sun` control the scenery independently. You can keep a light dashboard after sunset or a dark dashboard during the day.
+
+<img src="docs/images/day-night.webp" alt="The same closed and locked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
+
+Until the first valid sun reading, the scenery follows the theme. If `sun.sun` later becomes unavailable, the card keeps the last known scenery.
 
 ## Interactions
 
