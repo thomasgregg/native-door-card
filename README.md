@@ -8,7 +8,7 @@
 [![Tests](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-<img src="docs/images/entrance.webp" alt="The same front door closed and locked, closed and unlocked, then open and unlocked." width="100%">
+<img src="docs/images/entrance.webp" alt="Modern anthracite door, sage Classic with a frosted side window, natural oak Wood with a knob, and a blue Glass door." width="100%">
 
 [Installation](#installation) · [Setup](#set-up-your-door) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
 
@@ -38,7 +38,9 @@ For a contact, choose a binary sensor that reports `on` when open and `off` when
 
 ## Lock states
 
-The examples use the default light theme. Home Assistant supplies the colors and standard icons. A custom theme or entity icon can change how they look.
+<img src="docs/images/lock-states.webp" alt="The same door at night, closed and locked, closed and unlocked, open and unlocked, then closed with the lock unavailable." width="100%">
+
+The cards above use the dark theme. The badge guide below uses the default light theme. Home Assistant supplies the colors and standard icons. A custom theme or entity icon can change how they look.
 
 | Badge | Lock state | What it means |
 | :---: | --- | --- |
@@ -63,7 +65,20 @@ A **grey badge with a question mark** means the lock state is uncertain. A faded
 
 ## Match your door
 
-Under **Appearance**, choose the side you are looking from. **Toward you** and **Away from you** describe the swing from that side. For the same door opening into the house, the editor shows the following.
+Choose a **Door style** under **Appearance**. To recreate one of the four designs at the top, open its YAML example and replace the two entity IDs. The badge follows your lock automatically.
+
+| Design and YAML | Door and windows | Hardware |
+| --- | --- | --- |
+| [Modern](examples/styles/modern.yaml) | Anthracite, clear windows on both sides | Long pull on the right |
+| [Classic](examples/styles/classic.yaml) | Sage `#83a695`, frosted window on the right | Lever on the left, key cylinder |
+| [Wood](examples/styles/wood.yaml) | Natural oak, two side windows seen from outside | Knob on the right, key cylinder |
+| [Glass](examples/styles/glass.yaml) | Blue `#2d5267`, glazed door without side windows | Lever on the left |
+
+### Viewing side and opening direction
+
+<img src="docs/images/viewing-sides.webp" alt="The same entrance viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
+
+Choose the side you are looking from. **Toward you** and **Away from you** describe the swing from that side. The door above opens into the house.
 
 | Viewing side | Opening direction | Handle position in this example |
 | --- | --- | --- |

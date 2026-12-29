@@ -1,0 +1,8 @@
+type: custom:entrance-card
+contact: binary_sensor.front_door_contact
+lock: lock.front_door
+door_style: glass
+handle_style: lever
+handle: left
+side_windows: none
+color: '#2d5267'

@@ -1,0 +1,7 @@
+type: custom:entrance-card
+contact: binary_sensor.front_door_contact
+lock: lock.front_door
+door_style: wood
+view: outside
+handle_style: knob
+cylinder: true
