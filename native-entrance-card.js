@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.4.2
+ * Native Entrance Card · 0.4.3
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -93,7 +93,6 @@ const en = {
   follow_sun: "Follow the sun",
   advanced: "Advanced",
   neutral_conditions: "Show the unlocked badge in gray when",
-  templateHint: "Choose Template to write and test your own condition.",
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
   handle: "Handle position", right: "Right", left: "Left",
@@ -132,7 +131,6 @@ const de = {
   follow_sun: "Sonnenstand folgen",
   advanced: "Erweitert",
   neutral_conditions: "Entriegeltes Schloss grau anzeigen, wenn",
-  templateHint: "Wähle „Template“, um eine eigene Bedingung zu schreiben und zu testen.",
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
   handle: "Griffposition", right: "Rechts", left: "Links",
@@ -413,11 +411,7 @@ class EntranceEditor extends HTMLElement {
         { type: "expandable", visible: configured, name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
         { type: "expandable", visible: !!data.lock, name: "advanced", icon: "mdi:tune",
-          flatten: true, schema: [
-            { name: "neutral_conditions", selector: { condition: {} } },
-            // HA's condition selector doesn't display helper text.
-            { name: "templateHint", type: "constant" },
-          ] },
+          flatten: true, schema: [{ name: "neutral_conditions", selector: { condition: {} } }] },
       ];
     }
     if (this._last !== this._config || form.data?.tap !== data.tap) {

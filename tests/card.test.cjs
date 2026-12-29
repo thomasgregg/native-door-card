@@ -453,7 +453,7 @@ test("native editor changes options with capability and clears lock-only fields"
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
-  assert.deepEqual(Array.from(section("advanced"),s=>s.name),["neutral_conditions","templateHint"]);
+  assert.deepEqual(Array.from(section("advanced"),s=>s.name),["neutral_conditions"]);
   assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
@@ -1552,7 +1552,6 @@ test("neutral conditions are optional, localised, lock-specific and independent 
   const form=editor.querySelector("ha-form");
   const advanced=()=>form.schema.find(s=>s.name==="advanced");
   const field=()=>advanced().schema.find(s=>s.name==="neutral_conditions");
-  const hint=()=>advanced().schema.find(s=>s.name==="templateHint");
   assert.equal(advanced().visible,false);
   assert(!advanced().expanded);
   assert(advanced().flatten);
@@ -1560,20 +1559,19 @@ test("neutral conditions are optional, localised, lock-specific and independent 
   editor.setConfig({lock:config.lock,visibility});
   assert.equal(advanced().visible,true);
   assert.equal(form.computeLabel(advanced()),"Erweitert");
-  assert.equal(hint().type,"constant");
-  assert.match(form.computeLabel(hint()),/Template.*testen/);
+  assert.equal(form.computeHelper(field()),"");
   assert(field().selector.condition);
   assert.match(form.computeLabel(field()),/grau/);
   editor.hass={...f.hass,language:"fr"};
   assert.match(form.computeLabel(field()),/gray/);
   assert.equal(form.computeLabel(advanced()),"Advanced");
-  assert.match(form.computeLabel(hint()),/Template.*test/);
+  assert.equal(form.computeHelper(field()),"");
   let saved;
   editor.addEventListener("config-changed",e=>saved=e.detail.config);
   for(const value of [neutralRules,[]]){
     f.event(form,"value-changed",{value:{...form.data,neutral_conditions:value}});
     assert.equal(saved.neutral_conditions,value.length?value:undefined);
-    assert(!("advanced" in saved || "templateHint" in saved));
+    assert(!("advanced" in saved));
     assert.equal(saved.visibility,visibility);
     assert.equal(saved.lock,config.lock);
     assert.equal(form.data.tap,"lock");
