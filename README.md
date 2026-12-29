@@ -19,7 +19,7 @@ The **door contact** moves the door on screen. The **lock** controls the badge i
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.1` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.2` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -56,7 +56,11 @@ The examples use the default light theme. Home Assistant supplies the colors and
 
 ### When an unlocked door is expected
 
-Under **Appearance → Show the unlocked badge in gray when**, choose **Add condition**. Use Home Assistant's condition picker to select a time, entity state, template or group. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
+With a lock selected, expand **Advanced** below **Interactions**. Under **Show the unlocked badge in gray when**, choose **Add condition**. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
+
+- Choose a time, entity state or group to build a rule visually.
+- Choose **Template** to write and test a Jinja expression in Home Assistant's code editor.
+- On an existing condition, open **⋮ → Edit in YAML** to edit that condition. **Show code editor** at the bottom of the card editor opens the entire card's YAML.
 
 Separate conditions must all match. To match **either** of two conditions, add an **Or** group and place both inside it. For example, this rule uses gray when someone is home or between 06:00 and 22:00, even if everyone is out.
 
@@ -105,7 +109,7 @@ With a door contact configured, choose **Appearance → Opening mechanism**. Bot
 
 Both mechanisms show an open door at 32° from either side. The contact reports only open or closed, so the angle is illustrative.
 
-<img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening toward and away from the viewer. The pivot door leaves a small gap on the side opposite the handle." width="100%">
+<img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening inward and outward as seen from inside. The pivot door leaves a small gap on the side opposite the handle." width="100%">
 
 For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot door example](examples/mechanisms/pivot.yaml). The offset is illustrative. A lock-only card stays still.
 
@@ -113,14 +117,16 @@ For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot d
 
 <img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
 
-**Viewing side** changes only the scene behind the door. Your handle, side windows and opening direction stay as selected. **Toward you** and **Away from you** describe the swing from your viewpoint.
+Choose **Viewing side** first, then **Opening direction**. **Opens inward** means into the house. **Opens outward** means out of the house.
 
-The image above shows two separately configured views of a door that opens into the house. To recreate it, set the handle and side window on opposite sides in the two cards and choose these directions.
+The YAML setting `swing` describes motion relative to the viewer. Changing the viewing side keeps that value, the hardware and the windows unchanged. The editor updates the direction label to match the new viewpoint.
 
-| Viewing side | Opening direction | Handle position in this example |
+| Viewing side | Opens inward | Opens outward |
 | --- | --- | --- |
-| Inside | Toward you | Right |
-| Outside | Away from you | Left |
+| Inside | `swing: toward` | `swing: away` |
+| Outside | `swing: away` | `swing: toward` |
+
+The two cards above show a door that opens into the house. Choose **Opens inward** in both cards. Set the handle on the right when viewed from inside and on the left when viewed from outside. Mirror the side window as well.
 
 Older cards keep their saved appearance. The editor preserves the legacy `other_handle` value but no longer swaps it with `handle_style`. Clear the door color to restore the default for the selected style.
 

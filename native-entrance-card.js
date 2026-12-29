@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.4.1
+ * Native Entrance Card · 0.4.2
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -91,12 +91,14 @@ const en = {
   door_style: "Door style", modern: "Modern", classic: "Classic", wood: "Wood", glass: "Glass", oak: "Natural oak",
   side_windows: "Side windows", both: "Both", noWindows: "None", frosted: "Frosted side windows",
   follow_sun: "Follow the sun",
+  advanced: "Advanced",
   neutral_conditions: "Show the unlocked badge in gray when",
+  templateHint: "Choose Template to write and test your own condition.",
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
   handle: "Handle position", right: "Right", left: "Left",
   opening_mechanism: "Opening mechanism", hinged: "Hinged", pivot: "Pivot",
-  swing: "Opening direction", toward: "Toward you", away: "Away from you",
+  swing: "Opening direction", inward: "Opens inward", outward: "Opens outward",
   code: "Use the lock controls to enter a code and open the door.",
   failed: "Could not open the door. Check the lock and try again.",
   unavailable: "Unavailable", unknown: "Unknown", door: "Door",
@@ -128,12 +130,14 @@ const de = {
   door_style: "Türstil", modern: "Modern", classic: "Klassisch", wood: "Holz", glass: "Glas", oak: "Eiche natur",
   side_windows: "Seitenfenster", both: "Beide", noWindows: "Keine", frosted: "Seitenfenster aus Milchglas",
   follow_sun: "Sonnenstand folgen",
+  advanced: "Erweitert",
   neutral_conditions: "Entriegeltes Schloss grau anzeigen, wenn",
+  templateHint: "Wähle „Template“, um eine eigene Bedingung zu schreiben und zu testen.",
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
   handle: "Griffposition", right: "Rechts", left: "Links",
   opening_mechanism: "Öffnungsart", hinged: "Anschlagtür", pivot: "Pivottür",
-  swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
+  swing: "Öffnungsrichtung", inward: "Nach innen", outward: "Nach außen",
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
   failed: "Tür konnte nicht geöffnet werden. Bitte das Schloss prüfen.",
   unavailable: "Nicht verfügbar", unknown: "Unbekannt", door: "Tür",
@@ -322,7 +326,7 @@ class EntranceEditor extends HTMLElement {
     if (unavailable) data.tap = "";
     form.hass = this._hass;
     const lang = this._hass.language || this._hass.locale?.language || "en";
-    const key = [lang, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor,
+    const key = [lang, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor, data.view,
       data.side_windows === "none", !!data.button, nativeOpen,
       code, showButton, offerOpen].join("/");
     if (this._schemaKey !== key) {
@@ -346,6 +350,8 @@ class EntranceEditor extends HTMLElement {
         } },
       });
       const boxes = (name, values, labels) => select(name, values, labels, true);
+      // YAML stores motion relative to the viewer. Keep inward first in both views.
+      const swings = data.view === "outside" ? ["away", "toward"] : ["toward", "away"];
       const taps = [];
       if (offerOpen) taps.push("open");
       if (data.contact) taps.push("contact");
@@ -396,16 +402,22 @@ class EntranceEditor extends HTMLElement {
             } } },
             boxes("view", ["inside", "outside"]),
             { ...boxes("opening_mechanism", MECHANISMS), visible: !!data.contact },
-            { ...boxes("swing", ["toward", "away"]), visible: !!data.contact },
+            { ...boxes("swing", swings, { [swings[0]]: t.inward, [swings[1]]: t.outward }),
+              visible: !!data.contact },
             boxes("side_windows", WINDOWS, { none: t.noWindows }),
             { name: "frosted", visible: data.side_windows !== "none", selector: { boolean: {} } },
             boxes("handle_style", HANDLES), boxes("handle", ["left", "right"]),
             { name: "cylinder", selector: { boolean: {} } },
             { name: "follow_sun", selector: { boolean: {} } },
-            { name: "neutral_conditions", visible: !!data.lock, selector: { condition: {} } },
           ] },
         { type: "expandable", visible: configured, name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
+        { type: "expandable", visible: !!data.lock, name: "advanced", icon: "mdi:tune",
+          flatten: true, schema: [
+            { name: "neutral_conditions", selector: { condition: {} } },
+            // HA's condition selector doesn't display helper text.
+            { name: "templateHint", type: "constant" },
+          ] },
       ];
     }
     if (this._last !== this._config || form.data?.tap !== data.tap) {

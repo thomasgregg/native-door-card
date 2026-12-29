@@ -134,7 +134,7 @@ test("native editor preserves layout, visibility and clears removed fields",t=>{
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
   event(form,"value-changed",{value:{...form.data,button:undefined,tap:"contact",confirm:false}});
   assert.equal(saved.grid_options.columns,6);assert.equal(saved.visibility.length,1);assert.equal(saved.confirm,false);
-  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"||s.name==="advanced"));
+  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"));assert(!("advanced" in saved));
   assert(!form.schema.find(s=>s.name==="interactions").schema.some(v=>v.name==="confirm"));
   e.hass={...hass,language:"fr"};assert.equal(form.computeLabel(form.schema[0]),"Door contact");
 });
@@ -452,7 +452,8 @@ test("native editor changes options with capability and clears lock-only fields"
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
-  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun","neutral_conditions"]);
+  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
+  assert.deepEqual(Array.from(section("advanced"),s=>s.name),["neutral_conditions","templateHint"]);
   assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
@@ -1200,7 +1201,7 @@ test("unlatch lives only under Interactions and is shown for an existing overrid
   editor.hass=f.hass;editor.setConfig({contact:config.contact});f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
   const check=(show,open,required=false)=>{
-    assert(!form.schema.some(s=>s.name==="button" || s.name==="advanced"));
+    assert(!form.schema.some(s=>s.name==="button" || (s.name==="advanced" && s.schema.some(v=>v.name==="button"))));
     const actions=form.schema.find(s=>s.name==="interactions").schema;
     const buttons=actions.filter(s=>s.name==="button");
     assert.equal(buttons.length,show?1:0);
@@ -1373,13 +1374,13 @@ test("editor keeps HA panel order and removes direct commands only on deliberate
   const section=name=>form.schema.find(s=>s.name===name).schema;
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
-  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions"]);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","advanced"]);
   assert(!form.schema[0].required && !form.schema[1].required);
   delete f.hass.states[config.contact];e.hass=f.hass;
   edit({door_style:"glass"});assert.equal(saved.button,config.button);assert.equal(saved.confirm,false);
   assert.equal(saved.badge_action.action,"lock");
   edit({contact:undefined});
-  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions"]);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","advanced"]);
   assert(!visible(section("appearance")).includes("swing"));
   assert.deepEqual(visible(section("interactions")),["tap","hold_action","badge_tap"]);
   assert.equal(section("interactions")[1].context.entity_id,"lock");
@@ -1393,7 +1394,7 @@ test("editor keeps HA panel order and removes direct commands only on deliberate
   assert.equal(old.confirm,false);assert.equal(old.badge_action.action,"lock");
 });
 
-test("opening labels stay relative to the viewer through side and language changes",t=>{
+test("opening labels describe the physical direction while preserving viewer-relative YAML",t=>{
   const f=fixture(t), editor=f.card.constructor.getConfigElement();
   editor.hass=f.hass;editor.setConfig(config);f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
@@ -1403,10 +1404,10 @@ test("opening labels stay relative to the viewer through side and language chang
   editor.addEventListener("config-changed",e=>saved=e.detail.config);
   for(const language of ["en","de","fr"]){
     editor.hass={...f.hass,language};
-    const labels=language==="de"?["Zu dir hin","Von dir weg"]:["Toward you","Away from you"];
+    const labels=language==="de"?["Nach innen","Nach außen"]:["Opens inward","Opens outward"];
     const check=swing=>{
       const options=field().selector.select.options;
-      assert.deepEqual(Array.from(options,o=>o.value),["toward","away"]);
+      assert.deepEqual(Array.from(options,o=>o.value),form.data.view==="inside"?["toward","away"]:["away","toward"]);
       assert.deepEqual(Array.from(options,o=>o.label),labels);
       assert.equal(form.data.swing,swing);
     };
@@ -1549,20 +1550,30 @@ test("neutral conditions are optional, localised, lock-specific and independent 
   const f=fixture(t), editor=f.card.constructor.getConfigElement();
   editor.hass=f.hass; editor.setConfig({contact:config.contact}); f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
-  const field=()=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name==="neutral_conditions");
-  assert.equal(field().visible,false);
+  const advanced=()=>form.schema.find(s=>s.name==="advanced");
+  const field=()=>advanced().schema.find(s=>s.name==="neutral_conditions");
+  const hint=()=>advanced().schema.find(s=>s.name==="templateHint");
+  assert.equal(advanced().visible,false);
+  assert(!advanced().expanded);
+  assert(advanced().flatten);
   const visibility=[{condition:"user",users:["u"]}];
   editor.setConfig({lock:config.lock,visibility});
-  assert.equal(field().visible,true);
+  assert.equal(advanced().visible,true);
+  assert.equal(form.computeLabel(advanced()),"Erweitert");
+  assert.equal(hint().type,"constant");
+  assert.match(form.computeLabel(hint()),/Template.*testen/);
   assert(field().selector.condition);
   assert.match(form.computeLabel(field()),/grau/);
   editor.hass={...f.hass,language:"fr"};
   assert.match(form.computeLabel(field()),/gray/);
+  assert.equal(form.computeLabel(advanced()),"Advanced");
+  assert.match(form.computeLabel(hint()),/Template.*test/);
   let saved;
   editor.addEventListener("config-changed",e=>saved=e.detail.config);
   for(const value of [neutralRules,[]]){
     f.event(form,"value-changed",{value:{...form.data,neutral_conditions:value}});
     assert.equal(saved.neutral_conditions,value.length?value:undefined);
+    assert(!("advanced" in saved || "templateHint" in saved));
     assert.equal(saved.visibility,visibility);
     assert.equal(saved.lock,config.lock);
     assert.equal(form.data.tap,"lock");
