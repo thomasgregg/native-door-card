@@ -122,7 +122,7 @@ From **Inside**, you see the garden and the path through the glass. From **Outsi
 
 Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear. If you hide the side windows, the editor remembers this setting for when you show them again.
 
-<img src="docs/images/side-windows.webp" alt="At night, clear and frosted side windows show the garden from inside and the hallway from outside. The glass in the open door stays clear." width="100%">
+<img src="docs/images/side-windows.webp" alt="In daylight, clear and frosted side windows show the garden from inside and the hallway from outside. The glass in the open door stays clear." width="100%">
 
 ### Theme and daylight
 
