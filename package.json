@@ -1,9 +1,9 @@
 {
-  "name": "native-entrance-card",
-  "version": "1.0.0",
+  "name": "native-door-card",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
-    "test": "node --check native-entrance-card.js && node --test tests/*.test.cjs",
+    "test": "node --check native-door-card.js && node --test tests/*.test.cjs",
     "test:frontend": "node tests/frontend.cjs"
   },
   "devDependencies": {

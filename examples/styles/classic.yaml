@@ -1,4 +1,4 @@
-type: custom:entrance-card
+type: custom:native-door-card
 contact: binary_sensor.front_door_contact
 lock: lock.front_door
 door_style: classic

@@ -47,6 +47,8 @@ const dom=new JSDOM('<!doctype html><body></body>',{runScripts:"outside-only",pr
 const w=dom.window,d=w.document;
 w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
 w.ResizeObserver=w.IntersectionObserver=class{observe(){} unobserve(){} disconnect(){}};
+// jsdom lacks the Web Animations API used by the native ripple on tap.
+w.Element.prototype.animate ??= ()=>({finished:Promise.resolve(),cancel(){},finish(){}});
 // jsdom has no layout engine. CodeMirror measures the cursor with a Range.
 w.Range.prototype.getClientRects=()=>[];
 w.Range.prototype.getBoundingClientRect=()=>new w.DOMRect();
@@ -59,7 +61,7 @@ w.fetch=async url=>{
 w.CSS={supports:()=>false,escape:s=>s};
 Object.assign(w.ElementInternals.prototype,{setValidity(){}, setFormValue(){}, validity:{valid:true}, checkValidity(){return true},reportValidity(){return true}});
 w.eval(bundle.outputFiles[0].text);
-w.eval(fs.readFileSync(require.resolve('../native-entrance-card.js'),'utf8'));
+w.eval(fs.readFileSync(require.resolve('../native-door-card.js'),'utf8'));
 const hass={language:'de',states:{'lock.test':{entity_id:'lock.test',attributes:{friendly_name:"Haustür"},state:'locked'},'binary_sensor.test':{state:'off'},'button.test':{state:'unknown'}},callService(...args){calls.push(args)},user:{id:"test"}};
 // Supply the same Lit contexts as the HA shell to the real condition picker.
 const i18n={translationMetadata:{translations:{de:{isRTL:false}}},language:'de',locale:{language:'de'},localize:key=>key,loadFragmentTranslation:async()=>{},loadBackendTranslation:async()=>{}};
@@ -73,7 +75,7 @@ d.addEventListener("context-request",ev=>{
 });
 const cfg={contact:'binary_sensor.test',lock:'lock.test',button:'button.test'};
 let calls=[],dialogs=[],details=[];
-const card=d.createElement('entrance-card');card.setConfig(cfg);card.hass=hass;
+const card=d.createElement('native-door-card');card.setConfig(cfg);card.hass=hass;
 d.body.addEventListener('hass-action',e=>w.handleAction(e.composedPath()[0],hass,e.detail.config,e.detail.action));
 d.body.addEventListener('show-dialog',e=>dialogs.push(e.detail.dialogParams));
 d.body.addEventListener('hass-more-info',e=>details.push(e.detail.entityId));
@@ -240,7 +242,7 @@ assert.equal(appearance('door_style').label,'Türstil');
 await change(appearance('door_style'),'wood');
 assert.equal(appearance('color').selector.ui_color.default_color,'oak');
 // Drive the same HA radio group and the same preview instance in both directions.
-const preview=d.createElement('entrance-card');
+const preview=d.createElement('native-door-card');
 preview.preview=true;preview.hass=hass;d.body.append(preview);
 const renderPreview=ev=>preview.setConfig(ev.detail.config);
 editor.addEventListener("config-changed",renderPreview);

@@ -1,6 +1,6 @@
 /**
- * Native Entrance Card · 1.0.0
- * https://github.com/thomasgregg/native-entrance-card
+ * Native Door Card · 2.0.0
+ * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
  *
@@ -26,7 +26,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-const TAG = "entrance-card";
+const TAG = "native-door-card";
 const EDITOR = TAG + "-editor";
 const ANTHRACITE = { light: "#373f45", dark: "#424b53" };
 const OAK = "#9c6037";
@@ -164,7 +164,7 @@ function validate(config) {
       throw new Error(field + " must be a " + domain + " entity");
     }
   }
-  if (!OPTIONS.includes(config.tap) || typeof config.confirm !== "boolean") throw new Error("Invalid entrance card options");
+  if (!OPTIONS.includes(config.tap) || typeof config.confirm !== "boolean") throw new Error("Invalid door card options");
   if (!["right", "left"].includes(config.handle) || !["toward", "away"].includes(config.swing)) {
     throw new Error("Invalid handle position or opening direction");
   }
@@ -172,7 +172,7 @@ function validate(config) {
   if (!STYLES.includes(config.door_style) || !WINDOWS.includes(config.side_windows) ||
       !["inside", "outside"].includes(config.view) || typeof config.frosted !== "boolean" ||
       typeof config.follow_sun !== "boolean") {
-    throw new Error("Invalid entrance appearance");
+    throw new Error("Invalid door appearance");
   }
   if (!HANDLES.includes(config.handle_style) || (config.other_handle != null && !HANDLES.includes(config.other_handle)) ||
       typeof config.cylinder !== "boolean") {
@@ -227,7 +227,7 @@ const OPTION_IMAGES = (() => {
 })();
 
 // Keep the editor fields and expansion panels in HA's form.
-class EntranceEditor extends HTMLElement {
+class NativeDoorEditor extends HTMLElement {
   setConfig(config) { this._config = normalizeConfig(config); this._sync(); }
   set hass(hass) { this._hass = hass; this._sync(); }
   connectedCallback() { this._sync(); }
@@ -873,7 +873,7 @@ function readState(hass, config) {
   return { contact, lock, lockObj, button, known, online, canPress, protectedLock, canLock };
 }
 
-class EntranceCard extends HTMLElement {
+class NativeDoorCard extends HTMLElement {
   static getConfigElement() { return document.createElement(EDITOR); }
   static getStubConfig() { return {}; }
   getGridOptions() { return { columns: 6, rows: "auto", min_columns: 4, min_rows: 2 }; }
@@ -1273,10 +1273,10 @@ class EntranceCard extends HTMLElement {
   }
 }
 
-if (!customElements.get(EDITOR)) customElements.define(EDITOR, EntranceEditor);
-if (!customElements.get(TAG)) customElements.define(TAG, EntranceCard);
+if (!customElements.get(EDITOR)) customElements.define(EDITOR, NativeDoorEditor);
+if (!customElements.get(TAG)) customElements.define(TAG, NativeDoorCard);
 window.customCards ??= [];
 if (!window.customCards.some(card => card.type === TAG)) {
-  window.customCards.push({ type: TAG, name: "Native Entrance Card", preview: true,
+  window.customCards.push({ type: TAG, name: "Native Door Card", preview: true,
     description: "Show a door contact, a smart lock or both. Tap the lock badge for controls." });
 }

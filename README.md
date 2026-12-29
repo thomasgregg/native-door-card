@@ -1,16 +1,16 @@
-<h1 align="center">Native Entrance Card</h1>
+<h1 align="center">Native Door Card</h1>
 
 <div align="center">
 
-[![Release](https://img.shields.io/github/v/release/thomasgregg/native-entrance-card?label=Release)](https://github.com/thomasgregg/native-entrance-card/releases/latest)
-[![Tests](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-entrance-card/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/thomasgregg/native-door-card?label=Release)](https://github.com/thomasgregg/native-door-card/releases/latest)
+[![Tests](https://github.com/thomasgregg/native-door-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-door-card/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 <img src="docs/images/entrance.gif" alt="Animated demo of the same entrance from inside and outside. Both views update as the door style, windows, color and daylight change. The door opens and closes, and the badges show the lock state." width="100%">
 
 </div>
 
-**A closed door can still be unlocked.** Native Entrance Card shows both states together on your Home Assistant dashboard. The door follows your contact sensor as it opens and closes. The badge updates independently when you lock or unlock it.
+**A closed door can still be unlocked.** Native Door Card shows both states together on your Home Assistant dashboard. The door follows your contact sensor as it opens and closes. The badge updates independently when you lock or unlock it.
 
 Use a contact sensor, a smart lock or both. With both connected, you can set up one-tap locking from the badge. With a compatible lock or an unlatch button, you can also tap the door to let someone in. Home Assistant asks for confirmation by default.
 
@@ -22,20 +22,23 @@ Choose the door style, windows, handle and opening direction in the visual edito
 
 </div>
 
+> [!IMPORTANT]
+> **Upgrading from Native Entrance Card?** Install Native Door Card and change `type: custom:entrance-card` to `type: custom:native-door-card` in each dashboard card. Keep your other settings. If you installed the file manually, replace the old JavaScript resource with `/local/native-door-card.js`. Reload the dashboard after saving.
+
 <!-- ha-marketplace:exclude-start -->
 
 ## Installation
 
-[![Open Native Entrance Card in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=thomasgregg&repository=native-entrance-card&category=plugin)
+[![Open Native Door Card in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=thomasgregg&repository=native-door-card&category=plugin)
 
-Open the link as a Home Assistant administrator. If prompted, connect GitHub and add the repository as a **Dashboard** plugin. Install **Native Entrance Card** and reload your dashboard.
+Open the link as a Home Assistant administrator. If prompted, connect GitHub and add the repository as a **Dashboard** plugin. Install **Native Door Card** and reload your dashboard.
 
-You can also go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-entrance-card`. On older installations with HACS, add the same URL as a custom dashboard repository.
+You can also go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-door-card`. On older installations with HACS, add the same URL as a custom dashboard repository.
 
 <details>
 <summary>Manual installation</summary>
 
-Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=1.0.0` as a JavaScript module. Change the version in the URL when you update the file.
+Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/latest/download/native-door-card.js) and copy it to `/config/www/native-door-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-door-card.js?v=2.0.0` as a JavaScript module. Change the version in the URL when you update the file.
 
 </details>
 
@@ -43,7 +46,7 @@ Download [native-entrance-card.js](https://github.com/thomasgregg/native-entranc
 
 ## Set up your door
 
-Edit a dashboard, choose **Add card** and search for **Native Entrance Card**. Select **Door contact**, **Lock** or both. The editor shows the options available for your selection.
+Edit a dashboard, choose **Add card** and search for **Native Door Card**. Select **Door contact**, **Lock** or both. The editor shows the options available for your selection.
 
 <details>
 <summary>See the visual editor</summary>
@@ -199,7 +202,7 @@ Removing the contact in the editor clears direct opening and one-tap locking. A 
 Replace the example IDs with your own. This example asks before opening a compatible lock and lets you lock from the badge.
 
 ```yaml
-type: custom:entrance-card
+type: custom:native-door-card
 contact: binary_sensor.front_door_contact
 lock: lock.front_door
 tap: open
@@ -216,7 +219,7 @@ handle_style: pull
 
 | Key | Value | Default |
 | --- | --- | --- |
-| `type` | `custom:entrance-card` | Required |
+| `type` | `custom:native-door-card` | Required |
 | `contact` | `binary_sensor.*` | Omit for lock only |
 | `lock` | `lock.*` | Omit for contact only |
 | `button` | `button.*` for releasing the latch | No override |
@@ -257,7 +260,7 @@ Set at least one of `contact` and `lock`. Use **Fit height to content** for auto
 The four `*_action` fields take an object with `action: more-info`, `action: navigate` or `action: none`. For navigation, supply `navigation_path`. The example below keeps the closed door informational, disables tapping an open door and navigates when you hold the door. Replace the path with one of your dashboard views.
 
 ```yaml
-type: custom:entrance-card
+type: custom:native-door-card
 contact: binary_sensor.front_door_contact
 lock: lock.front_door
 tap: contact
@@ -278,7 +281,7 @@ Tested with Home Assistant 2026.12.4. The editor supports English and German and
 - **The badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
 - **Cannot release the latch?** Check the contact and lock states, then verify that the lock supports `lock.open` or select an unlatch button. If a PIN is required, use the Home Assistant lock controls.
 
-If the problem continues, [open an issue](https://github.com/thomasgregg/native-entrance-card/issues/new) with your Home Assistant and card versions, steps to reproduce and a configuration with private details removed.
+If the problem continues, [open an issue](https://github.com/thomasgregg/native-door-card/issues/new) with your Home Assistant and card versions, steps to reproduce and a configuration with private details removed.
 
 ## Development
 

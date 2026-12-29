@@ -2,8 +2,8 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {JSDOM} = require("jsdom");
-const source = readFileSync(require.resolve("../native-entrance-card.js"), "utf8");
-const config = {type:"custom:entrance-card",contact:"binary_sensor.door",lock:"lock.door",button:"button.release"};
+const source = readFileSync(require.resolve("../native-door-card.js"), "utf8");
+const config = {type:"custom:native-door-card",contact:"binary_sensor.door",lock:"lock.door",button:"button.release"};
 
 function fixture(t, options = {}) {
   const dom = new JSDOM("<!doctype html><body></body>", {runScripts:"outside-only",pretendToBeVisual:true});
@@ -37,7 +37,7 @@ function fixture(t, options = {}) {
   const hass={connected:true,connection:{connected:true},language:"de",themes:{darkMode:false},user:{id:"u"},
     states:{[config.contact]:{state:"off"},[config.lock]:{state:"locked",attributes:{friendly_name:"Haustür"}},
       [config.button]:{state:"unknown"}},callService:async(...a)=>calls.push(a)};
-  const add=()=>{const c=d.createElement("entrance-card");c.hass=hass;c.setConfig({...config,...options});d.body.append(c);return c;};
+  const add=()=>{const c=d.createElement("native-door-card");c.hass=hass;c.setConfig({...config,...options});d.body.append(c);return c;};
   const card=add(), root=card.shadowRoot, find=s=>root.querySelector(s);
   function gesture(action,el=find("#door")){event(el,"action",{action});}
   const tap=()=>find("#door").click();
@@ -50,6 +50,20 @@ function fixture(t, options = {}) {
   const face=()=>find("#face").getAttribute("d");
   return {w,d,card,hass,find,add,gesture,tap,confirm,update,icon,face,actions,calls,toasts,event,advance};
 }
+
+test("the picker, editor and Marketplace use only the Native Door Card identity", t=>{
+  const {w,card}=fixture(t);
+  const manifest=require("../hacs.json");
+  assert.equal(manifest.name,"Native Door Card");
+  assert.equal(manifest.filename,"native-door-card.js");
+  assert.equal(w.customCards.length,1);
+  assert.equal(w.customCards[0].name,manifest.name);
+  assert.equal(w.customCards[0].type,card.localName);
+  assert.equal(config.type,"custom:"+card.localName);
+  assert.equal(card.constructor.getConfigElement().localName,"native-door-card-editor");
+  assert.equal(w.customElements.get("entrance-card"),undefined);
+  assert.equal(w.customElements.get("entrance-card-editor"),undefined);
+});
 
 test("all four states and warning delay with no optimistic animation",t=>{
   const {face,icon,update,advance}=fixture(t);
