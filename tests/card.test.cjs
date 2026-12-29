@@ -134,7 +134,7 @@ test("native editor preserves layout, visibility and clears removed fields",t=>{
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
   event(form,"value-changed",{value:{...form.data,button:undefined,tap:"contact",confirm:false}});
   assert.equal(saved.grid_options.columns,6);assert.equal(saved.visibility.length,1);assert.equal(saved.confirm,false);
-  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"||s.name==="advanced"));
+  assert(!("button" in saved));assert(!form.schema.some(s=>s.name==="button"));assert(!("advanced" in saved));
   assert(!form.schema.find(s=>s.name==="interactions").schema.some(v=>v.name==="confirm"));
   e.hass={...hass,language:"fr"};assert.equal(form.computeLabel(form.schema[0]),"Door contact");
 });
@@ -214,16 +214,47 @@ test("a named side door retains its own title",t=>{
   f.hass.states[config.lock].attributes.friendly_name="Gartentür";
   f.tap();assert.equal(f.actions[0].tap_action.confirmation.title,"Gartentür");
 });
-test("shared baseline and finite geometry during the full transition",t=>{
+test("the approaching door projects equally above and below the opening during motion",t=>{
   const f=fixture(t);
   f.w.matchMedia=()=>({matches:false});
   f.update("on","unlocked");
   for(let i=0;i<125;i++){
-    assert.match(f.face(),/^M47 200V10L[\d.]+,[\d.]+L[\d.]+,200$/);
+    const [,x,top,bottom]=f.face().match(/^M47 200V10L([\d.]+),([\d.]+)L\1,([\d.]+)$/).map(Number);
+    assert(x>137 && x<154);
+    assert(top<=10 && bottom>=200);
+    assert(Math.abs(10-top-(bottom-200))<1e-9);
     assert.doesNotMatch(f.find("svg").outerHTML,/NaN|Infinity|undefined/);
     f.advance(16);
   }
-  assert.match(f.face(),/L129\.\d+,200$/);
+  const bottom=Number(f.face().split(",").at(-1));
+  assert(bottom>202 && bottom<203);
+});
+test("both mechanisms open 32 degrees from either view and close flush with the sill",t=>{
+  const f=fixture(t);
+  const limit=()=>f.find("#leaf-limit").getAttribute("d");
+  const closed=f.face(), flat=limit();
+  for(const opening_mechanism of ["hinged","pivot"])for(const view of ["inside","outside"])
+  for(const swing of ["away","toward"])for(const handle of ["left","right"])
+  for(const side_windows of ["left","right","none","both"]){
+    f.card.setConfig({...config,opening_mechanism,view,swing,handle,side_windows});
+    f.update("on","unlocked");
+    const [x,top,,bottom]=f.face().match(/[\d.]+/g).slice(-4).map(Number);
+    const axis=opening_mechanism==="pivot"?21.2:0;
+    const scale=(bottom-top)/190;
+    const width=(x-100)/scale+53-axis;
+    assert(Math.abs(Math.acos(width/(106-axis))*180/Math.PI-32)<1e-8);
+    assert.equal(f.find("#jamb-position").getAttribute("transform"),f.find("#assembly").getAttribute("transform"));
+    if(swing==="toward"){
+      const [,right,left]=limit().match(/V([\d.]+)L0,([\d.]+)Z/).map(Number);
+      const mid={left:119.8,right:80.2,both:100,none:100}[side_windows];
+      const at=u=>left+(right-left)*(mid+(handle==="left"?-.9:.9)*(u-100))/200;
+      assert(Math.abs(at(47+axis)-189)<1e-8);
+      assert(at(x)>190 && at(x)<192);
+    }else assert.equal(limit(),flat);
+    f.update("off","unlocked");
+    assert.equal(limit(),flat);
+    assert.equal(f.face(),closed);
+  }
 });
 test("HA opening, sky and grass stay in cover coordinates in both modes and door states",t=>{
   const f=fixture(t);
@@ -422,6 +453,7 @@ test("native editor changes options with capability and clears lock-only fields"
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
   assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
+  assert.deepEqual(Array.from(section("advanced"),s=>s.name),["neutral_conditions"]);
   assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
@@ -515,7 +547,8 @@ test("both swings and handle sides keep their pivot, scene and badge placement",
     assert.equal(f.find("#assembly").getAttribute("transform"),
       handle==="left"?"translate(200 0) scale(-1 1)":null);
     const top=Number(f.face().match(/V10L[^,]+,([\d.]+)/)[1]);
-    assert(swing==="away"?top>10:top<10);if(swing==="toward")assert.match(f.face(),/,200$/);
+    const bottom=Number(f.face().match(/,([\d.]+)Z?$/)[1]);
+    assert(swing==="away"?top>10 && bottom<200:top<10 && bottom>200);
     for(const id of ["assembly","lawn-cut","threshold"])assert.equal(f.find("#"+id).hasAttribute("transform"),handle==="left");
     assert.equal(f.find("#sky").outerHTML,sky);
     assert(!f.find("#badge").closest("[transform]"));
@@ -661,6 +694,16 @@ test("editor opts into direct locking, leaves the opener alone, and supports nav
   assert.equal(cfg.button,config.button);assert.equal(cfg.grid_options.columns,6);
   assert(!cfg.badge_tap);assert(!cfg.badge_hold_action);
   assert(fields().some(v=>v.name==="badge_hold_action"));
+  const badgeHelp=()=>form.computeHelper({name:"badge_tap"});
+  assert.equal(badgeHelp(),"");
+  f.hass.states[config.lock].attributes.code_format="number";
+  e.hass=f.hass;
+  assert.equal(badgeHelp(),"Gib den Code in den Schlossdetails ein.");
+  e.hass={...f.hass,language:"en"};
+  assert.equal(badgeHelp(),"Use the lock controls to enter your code.");
+  delete f.hass.states[config.lock].attributes.code_format;
+  e.hass=f.hass;
+  assert.equal(badgeHelp(),"");
   edit({badge_hold_action:{action:"none"}});assert.equal(cfg.badge_hold_action.action,"none");
   edit({badge_tap:"navigate"});edit({badge_path:"/home"});
   assert(!cfg.badge_hold_action);assert.equal(cfg.badge_action.navigation_path,"/home");
@@ -727,15 +770,15 @@ test("the receding panel fits the frame and projects both edges from the same hi
         assert(underside>10 && underside<11);
         assert.equal(f.find("#jamb").getAttribute("fill"),"var(--leaf)");
         if (x<140) assert(top-halfSeam>underside);
-        assert(bottom<200 && bottom>185);
-        assert(Math.abs((top-10)/42-(200-bottom)/148)<1e-10);
+        assert(bottom<200 && bottom>194);
+        assert(Math.abs((top-10)/75-(200-bottom)/115)<1e-10);
         // Undo the perspective and recover the physical width at every frame.
         const k=(bottom-top)/190;
-        const width=Math.hypot((x-100)/k+53,570*(1/k-1));
+        const width=Math.hypot((x-100)/k+53,1100*(1/k-1));
         assert(Math.abs(width-106)<1e-9);
         assert.equal(f.find("#cast, #lighting, #rim, #reflection"),null);
       }
-      if(direction==="on")assert(last>138 && last<140);
+      if(direction==="on")assert(last>135 && last<136);
       else assert.equal(f.face(),closed);
     }
   }
@@ -864,9 +907,9 @@ test("HA spring preserves momentum across reversal, responds to reduced motion a
   f.d.body.append(f.card);assert.equal(f.face(),closed);
 });
 
-test("the editor mirrors the physical entrance without losing actions, colour or the other handle",t=>{
+test("view edits keep hardware, direction and windows, even when frosting is temporarily hidden",t=>{
   const f=fixture(t), e=f.card.constructor.getConfigElement();
-  const base={...config,badge_action:{action:"lock"},side_windows:"left",frosted:true,color:"#dddddd"};
+  const base={...config,badge_action:{action:"lock"},side_windows:"left",frosted:true,color:"#dddddd",other_handle:"pull"};
   e.hass=f.hass;e.setConfig(base);f.d.body.append(e);
   const form=e.querySelector("ha-form");
   const field=name=>form.schema.find(s=>s.name==="appearance").schema.find(s=>s.name===name);
@@ -874,18 +917,16 @@ test("the editor mirrors the physical entrance without losing actions, colour or
   e.addEventListener("config-changed",ev=>saved=JSON.parse(JSON.stringify(ev.detail.config)));
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   edit({view:"outside"});
-  assert.equal(saved.side_windows,"right");
-  assert.equal(saved.handle,"left");assert.equal(saved.swing,"away");
-  assert.equal(saved.handle_style,"lever");assert.equal(saved.other_handle,"pull");
+  assert.deepEqual(saved,{...base,view:"outside"});
   edit({view:"inside"});assert.deepEqual(saved,base);
   edit({handle_style:"knob"});edit({view:"outside"});
-  edit({handle_style:"pull"});edit({view:"inside"});
+  assert.equal(saved.handle_style,"knob");edit({view:"inside"});
   assert.equal(saved.handle_style,"knob");assert.equal(saved.other_handle,"pull");
   assert.equal(saved.badge_action.action,"lock");assert.equal(form.data.confirm,true);
-  edit({side_windows:"none"});assert.equal(field("frosted").visible,false);assert(!saved.frosted);
+  edit({side_windows:"none"});assert.equal(field("frosted").visible,false);assert(saved.frosted);
   assert(field("follow_sun"));assert.equal(form.data.follow_sun,false);
   edit({follow_sun:true});assert.equal(saved.follow_sun,true);
-  edit({side_windows:"both"});assert.equal(field("frosted").visible,true);assert(!form.data.frosted);
+  edit({side_windows:"both"});assert.equal(field("frosted").visible,true);assert(form.data.frosted);
   assert.equal(saved.follow_sun,true);
   edit({follow_sun:false});assert(!("follow_sun" in saved));assert.equal(saved.badge_action.action,"lock");
   edit({door_style:"wood",color:undefined});assert.equal(field("color").selector.ui_color.default_color,"oak");
@@ -928,7 +969,7 @@ test("the path stays aligned behind the moving pane and the open doorway",t=>{
     const scene=f.find("#pane").getAttribute("href");
     assert.equal(scene,f.find("#opening-view").getAttribute("href"));
     assert(f.find(scene+' use[href="#landscape"]'));
-    const path=f.find(scene+' path[fill="url(#walk)"]');
+    const path=f.find(scene+' #threshold path[fill="var(--floor)"]');
     assert.ok(path);
     const alignment=()=>[path.parentElement,f.find("#lawn-cut")].map(el=>el.getAttribute("transform"));
     const transform=f.find("#assembly").getAttribute("transform");
@@ -941,10 +982,36 @@ test("the path stays aligned behind the moving pane and the open doorway",t=>{
   }
 });
 
+test("both views share the solar palette and frost but keep their own tint opacity",t=>{
+  const f=fixture(t);
+  // Resolve the card stylesheet in the document because jsdom skips shadow styles.
+  f.d.head.append(f.find("style").cloneNode(true));
+  const wrapper=f.d.createElement("div"), picture=f.d.createElement("div");
+  wrapper.append(picture);
+  f.d.body.append(wrapper);
+  const names=["wall","floor","tint-top","tint-mid","tint-bottom","haze-top","haze-bottom"];
+  for(const view of ["inside","outside","inside"]){
+    f.card.setConfig({...config,view,frosted:true,follow_sun:true});
+    for(const night of [true,false]){
+      f.hass.themes.darkMode=!night;
+      f.hass.states["sun.sun"]={state:night?"below_horizon":"above_horizon"};
+      f.update();
+      wrapper.className=f.find("ha-card").className;
+      picture.className=f.find(".picture").className;
+      const style=f.w.getComputedStyle(picture);
+      const outside=night ? ["#3b5f961c","#3b5f9619","#3b5f9612"] : ["#cfe8fb58","#cfe8fb38","#cfe8fb26"];
+      const inside=night ? ["#3b5f9614","#3b5f961c","#3b5f9626"] : ["#cfe8fb12","#cfe8fb14","#cfe8fb25"];
+      const frost=night ? ["#858e9966","#9aa5b074"] : ["#ffffff73","#cfe8fb8f"];
+      assert.deepEqual(names.map(name=>style.getPropertyValue("--"+name).trim()),
+        [night?"#858e99":"#e1e1e1",night?"#5a6069":"#bdbdbd",...(view==="outside"?outside:inside),...frost]);
+    }
+  }
+});
+
 test("clear panes and side windows share the open view and only the glass is tinted",t=>{
   const f=fixture(t);
   const href=id=>f.find("#"+id).getAttribute("href");
-  const wall=f.find('#hallway rect[fill="url(#hall)"]');
+  const wall=f.find('#hallway rect[fill="var(--wall)"]');
   assert.deepEqual(["x","y","width","height"].map(k=>Number(wall.getAttribute(k))),[10,10,180,180]);
   assert(f.find('#hallway path[fill="var(--floor)"]'));
   assert(f.find('rect#glazing[fill="url(#tint)"]'));
@@ -1115,7 +1182,7 @@ test("only styles and side windows get monochrome icons, independent of the live
         const size=field.name==="handle_style"?"20":"36";
         assert.equal(svg.getAttribute("width"),size);
         assert.equal(svg.getAttribute("height"),size);
-        assert(svg.getAttribute("fill"));
+        assert.equal(svg.getAttribute("fill"),uri===image.src?"#363636":"#e6e6e6");
         assert(svg.children.length>0);
         assert.equal(svg.querySelector("[fill],[opacity],[fill-opacity]"),null);
         if(geometry)assert.equal(svg.innerHTML,geometry);
@@ -1144,7 +1211,7 @@ test("unlatch lives only under Interactions and is shown for an existing overrid
   editor.hass=f.hass;editor.setConfig({contact:config.contact});f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
   const check=(show,open,required=false)=>{
-    assert(!form.schema.some(s=>s.name==="button" || s.name==="advanced"));
+    assert(!form.schema.some(s=>s.name==="button" || (s.name==="advanced" && s.schema.some(v=>v.name==="button"))));
     const actions=form.schema.find(s=>s.name==="interactions").schema;
     const buttons=actions.filter(s=>s.name==="button");
     assert.equal(buttons.length,show?1:0);
@@ -1317,13 +1384,13 @@ test("editor keeps HA panel order and removes direct commands only on deliberate
   const section=name=>form.schema.find(s=>s.name===name).schema;
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let saved;e.addEventListener("config-changed",ev=>saved=ev.detail.config);
-  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions"]);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","advanced"]);
   assert(!form.schema[0].required && !form.schema[1].required);
   delete f.hass.states[config.contact];e.hass=f.hass;
   edit({door_style:"glass"});assert.equal(saved.button,config.button);assert.equal(saved.confirm,false);
   assert.equal(saved.badge_action.action,"lock");
   edit({contact:undefined});
-  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions"]);
+  assert.deepEqual(visible(form.schema),["contact","lock","appearance","interactions","advanced"]);
   assert(!visible(section("appearance")).includes("swing"));
   assert.deepEqual(visible(section("interactions")),["tap","hold_action","badge_tap"]);
   assert.equal(section("interactions")[1].context.entity_id,"lock");
@@ -1337,7 +1404,7 @@ test("editor keeps HA panel order and removes direct commands only on deliberate
   assert.equal(old.confirm,false);assert.equal(old.badge_action.action,"lock");
 });
 
-test("opening labels stay relative to the viewer through side and language changes",t=>{
+test("opening labels describe the physical direction while preserving viewer-relative YAML",t=>{
   const f=fixture(t), editor=f.card.constructor.getConfigElement();
   editor.hass=f.hass;editor.setConfig(config);f.d.body.append(editor);
   const form=editor.querySelector("ha-form");
@@ -1347,10 +1414,10 @@ test("opening labels stay relative to the viewer through side and language chang
   editor.addEventListener("config-changed",e=>saved=e.detail.config);
   for(const language of ["en","de","fr"]){
     editor.hass={...f.hass,language};
-    const labels=language==="de"?["Zu dir hin","Von dir weg"]:["Toward you","Away from you"];
+    const labels=language==="de"?["Nach innen","Nach außen"]:["Opens inward","Opens outward"];
     const check=swing=>{
       const options=field().selector.select.options;
-      assert.deepEqual(Array.from(options,o=>o.value),["toward","away"]);
+      assert.deepEqual(Array.from(options,o=>o.value),form.data.view==="inside"?["toward","away"]:["away","toward"]);
       assert.deepEqual(Array.from(options,o=>o.label),labels);
       assert.equal(form.data.swing,swing);
     };
@@ -1358,8 +1425,8 @@ test("opening labels stay relative to the viewer through side and language chang
       editor.setConfig({...config,view,swing,handle:"left",badge_action:{action:"lock"}});
       check(swing);
       flip(view==="inside"?"outside":"inside");
-      check(swing==="toward"?"away":"toward");
-      assert.equal(saved.handle,undefined);
+      check(swing);
+      assert.equal(saved.handle,"left");
       assert.equal(saved.badge_action.action,"lock");
       flip(view);
       check(swing);
@@ -1417,5 +1484,196 @@ test("lock outage clears conflict warnings and does not confuse a missing contac
   f.update("unavailable","unlocked");assert.equal(f.icon(),"unlocked");
   f.update("unknown","locked");assert.equal(f.icon(),"locked");
   f.card.setConfig({contact:config.contact});assert(f.find(".badge-target").hidden);
+  assert.equal(f.calls.length,0);
+});
+
+const neutralRules = [{condition:"or",conditions:[
+  {condition:"numeric_state",entity_id:"zone.home",above:0},
+  {condition:"time",after:"06:00:00",before:"22:00:00"},
+]}];
+
+test("each appearance and interaction edit preserves every unrelated setting",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass;
+  f.d.body.append(editor);
+  let saved;
+  editor.addEventListener("config-changed",e=>saved=JSON.parse(JSON.stringify(e.detail.config)));
+  const base={...config,view:"inside",door_style:"glass",side_windows:"left",frosted:true,
+    color:"#373f45",handle:"left",handle_style:"knob",other_handle:"lever",cylinder:true,
+    opening_mechanism:"pivot",swing:"away",follow_sun:true,neutral_conditions:neutralRules,
+    tap:"open",confirm:false,badge_action:{action:"lock"},badge_hold_action:{action:"none"},
+    hold_action:{action:"navigate",navigation_path:"/home"},open_action:{action:"none"},
+    grid_options:{columns:6,rows:"auto"},visibility:[{condition:"user",users:["u"]}]};
+  const form=()=>editor.querySelector("ha-form");
+  const edit=patch=>f.event(form(),"value-changed",{value:{...form().data,...patch}});
+  const variants={
+    color:["teal","#123456",undefined],neutral_conditions:[[{condition:"template",value_template:"{{ true }}"}],[]],
+    confirm:[true],open_action:[{action:"navigate",navigation_path:"/garden"}],
+    hold_action:[{action:"none"}],badge_hold_action:[{action:"navigate",navigation_path:"/door"}],
+    tap:["none","contact","lock"],
+  };
+  const defaults={door_style:"modern",side_windows:"both",view:"inside",opening_mechanism:"hinged",
+    swing:"toward",handle_style:"pull",handle:"right",cylinder:false,frosted:false,follow_sun:false,confirm:true};
+  editor.setConfig(structuredClone(base));
+  for(const field of form().schema.find(s=>s.name==="appearance").schema){
+    const choices=field.selector.select?.options.map(o=>o.value) ??
+      (field.selector.boolean ? [true,false] : variants[field.name]);
+    assert(choices,field.name);
+    variants[field.name]=choices;
+  }
+  for(const [key,choices] of Object.entries(variants))for(const choice of choices){
+    if(choice===base[key]) continue;
+    editor.setConfig(structuredClone(base));
+    saved=undefined;
+    edit({[key]:choice});
+    const expected={...base,[key]:choice};
+    if(choice===defaults[key] || choice?.length===0) delete expected[key];
+    assert.deepEqual(saved,expected,key+" "+JSON.stringify(choice));
+    editor.setConfig(saved);
+    assert.deepEqual(JSON.parse(JSON.stringify(form().data[key]??[])),choice??[],key);
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("every viewing side change keeps selected geometry and hardware across repeated edits",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass; f.d.body.append(editor);
+  let saved;
+  editor.addEventListener("config-changed",ev=>saved=JSON.parse(JSON.stringify(ev.detail.config)));
+  for(const view of ["inside","outside"])for(const handle of ["left","right"])
+  for(const handle_style of ["knob","lever","pull"])for(const swing of ["away","toward"])
+  for(const opening_mechanism of ["pivot","hinged"])for(const side_windows of ["left","right","none","both"])
+  for(const door_style of ["wood","classic","glass","modern"]){
+    const initial={...config,door_style,handle,handle_style,swing,opening_mechanism,side_windows,frosted:true,
+      neutral_conditions:neutralRules,confirm:false};
+    editor.setConfig({...initial,view});
+    const form=editor.querySelector("ha-form");
+    for(const next of [view==="inside"?"outside":"inside",view]){
+      f.event(form,"value-changed",{value:{...form.data,view:next}});
+      assert.deepEqual({view:"inside",...saved},{...initial,view:next});
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
+test("neutral conditions are optional, localised, lock-specific and independent of dashboard visibility",t=>{
+  const f=fixture(t), editor=f.card.constructor.getConfigElement();
+  editor.hass=f.hass; editor.setConfig({contact:config.contact}); f.d.body.append(editor);
+  const form=editor.querySelector("ha-form");
+  const advanced=()=>form.schema.find(s=>s.name==="advanced");
+  const field=()=>advanced().schema.find(s=>s.name==="neutral_conditions");
+  assert.equal(advanced().visible,false);
+  assert(!advanced().expanded);
+  assert(advanced().flatten);
+  const visibility=[{condition:"user",users:["u"]}];
+  editor.setConfig({lock:config.lock,visibility});
+  assert.equal(advanced().visible,true);
+  assert.equal(form.computeLabel(advanced()),"Erweitert");
+  assert.equal(form.computeHelper(field()),"");
+  assert(field().selector.condition);
+  const label=form.computeLabel(field());
+  assert.match(label.textContent,/grau/);
+  assert.equal(label.style.fontWeight,"var(--ha-font-weight-normal)");
+  assert.equal(label.style.paddingBlockEnd,"var(--ha-space-3)");
+  assert.equal(label.style.color,"");
+  editor.hass={...f.hass,language:"fr"};
+  assert.match(form.computeLabel(field()).textContent,/gray/);
+  assert.equal(form.computeLabel(advanced()),"Advanced");
+  assert.equal(form.computeHelper(field()),"");
+  let saved;
+  editor.addEventListener("config-changed",e=>saved=e.detail.config);
+  for(const value of [neutralRules,[]]){
+    f.event(form,"value-changed",{value:{...form.data,neutral_conditions:value}});
+    assert.equal(saved.neutral_conditions,value.length?value:undefined);
+    assert(!("advanced" in saved));
+    assert.equal(saved.visibility,visibility);
+    assert.equal(saved.lock,config.lock);
+    assert.equal(form.data.tap,"lock");
+  }
+});
+
+test("the native condition subscription only changes the unlocked color, never controls or warnings",async t=>{
+  const f=fixture(t,{neutral_conditions:neutralRules,...directBadge});
+  const subs=[];
+  f.hass.connection.subscribeMessage=async (send,message)=>{
+    const sub={send,message,stops:0};subs.push(sub);return ()=>sub.stops++;
+  };
+  const status=()=>f.find("#badge").style.getPropertyValue("--status");
+  const badge=f.find("ha-icon-button");
+  f.update();assert.equal(subs.length,0);
+  f.update("off","unlocked");
+  await new Promise(setImmediate);
+  const sub=subs[0],label=badge.label;
+  assert.deepEqual(JSON.parse(JSON.stringify(sub.message)),{type:"subscribe_condition",
+    condition:{condition:"and",conditions:neutralRules}});
+  assert.match(status(),/state-lock-unlocked/);
+  for(const msg of [{result:false},{result:"true"},{},{result:true,error:"invalid"},
+    {result:true,template_errors:["undefined variable"]}]){
+    sub.send({result:true});assert.equal(status(),"var(--state-inactive-color)");
+    assert.equal(f.icon(),"unlocked");assert.equal(badge.label,label);
+    assert.equal(badge.inert,false);
+    sub.send(msg);assert.match(status(),/state-lock-unlocked/);
+  }
+  sub.send({result:true});
+  f.card.setConfig({...config,...directBadge,neutral_conditions:structuredClone(neutralRules),view:"outside"});
+  f.hass.themes.darkMode=true;f.update();
+  assert.equal(subs.length,1);assert.equal(status(),"var(--state-inactive-color)");
+  assert.equal(f.calls.length,0);badge.click();assert.equal(f.calls[0][1],"lock");
+  assert.equal(f.icon(),"mdi:lock-clock");assert.equal(status(),"var(--disabled-color)");
+  f.update("on","locked");f.advance(3000);assert.equal(status(),"var(--warning-color)");
+  await new Promise(setImmediate);assert.equal(sub.stops,1);
+  for(const state of ["open","locked","jammed","locking","unlocking","opening","unknown","unavailable"]){
+    f.update("off",state);sub.send({result:true});
+    assert(status().includes(["unknown","unavailable"].includes(state)?"state-unavailable":"state-lock-"+state));
+  }
+  assert.equal(subs.length,1);
+  assert.equal(f.calls.length,1);
+});
+
+test("late condition results and pending subscriptions cannot cross edits, users, connections or removal",async t=>{
+  const f=fixture(t,{neutral_conditions:neutralRules});
+  const subs=[];
+  const subscribeMessage=send=>new Promise(resolve=>{
+    const sub={send,stops:0,finish:()=>resolve(()=>sub.stops++)};subs.push(sub);
+  });
+  const neutral=()=>f.find("#badge").style.getPropertyValue("--status")==="var(--state-inactive-color)";
+  f.hass.connection.subscribeMessage=subscribeMessage;
+  f.update("off","unlocked");
+  const rule=[{condition:"template",value_template:"{{ true }}"}];
+  for(const change of [
+    ()=>f.card.setConfig({...config,neutral_conditions:rule}),
+    ()=>{f.hass.user={id:"another"};f.update()},
+    ()=>{f.hass.connection={connected:true,subscribeMessage};f.update()},
+    ()=>{f.hass.connected=false;f.update();assert(!neutral());f.hass.connected=true;f.update()},
+    ()=>{f.card.remove();f.d.body.append(f.card)},
+    ()=>{f.update("off","locked");f.update("off","unlocked")},
+    ()=>f.card.setConfig(config),
+  ]){
+    const old=subs.at(-1);
+    old.send({result:true});assert(neutral());
+    change();assert(!neutral());
+    old.send({result:true});assert(!neutral());
+    old.finish();await new Promise(setImmediate);assert.equal(old.stops,1);
+  }
+  assert.equal(subs.length,7);
+  assert.equal(f.calls.length,0);
+});
+
+test("empty, disabled, unavailable or rejected rules keep the regular badge without retry loops",async t=>{
+  const f=fixture(t);
+  let attempts=0;
+  f.hass.connection.subscribeMessage=async()=>{attempts++;throw Error("unsupported")};
+  f.update("off","unlocked");
+  const disabled={condition:"template",value_template:"{{ true }}",enabled:false};
+  for(const neutral_conditions of [null,{},[],[disabled],[null],[{condition:"and",conditions:[]}],
+    [{condition:"or",conditions:[{condition:"and",conditions:[disabled]}]}]]){
+    f.card.setConfig({...config,neutral_conditions});
+    assert.equal(attempts,0);
+  }
+  f.card.setConfig({...config,neutral_conditions:neutralRules});
+  await new Promise(setImmediate);
+  for(let i=0;i<10;i++)f.update();
+  assert.equal(attempts,1);
+  assert.match(f.find("#badge").style.getPropertyValue("--status"),/state-lock-unlocked/);
   assert.equal(f.calls.length,0);
 });

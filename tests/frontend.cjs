@@ -1,6 +1,6 @@
 // Use a local Home Assistant frontend checkout with its dependencies installed.
 // Exercise the real form, selector wrappers, button and action dispatcher.
-// Include HA’s actual select boxes and switches. Other lazy picker chunks stay outside this DOM test.
+// Include HA’s actual select boxes, switches and condition editor. Other lazy pickers stay outside this DOM test.
 const {JSDOM}=require("jsdom");
 const esbuild=require("esbuild");
 if(!process.argv[2]) throw Error("Pass the HA frontend directory as the first argument");
@@ -11,6 +11,10 @@ import './components/ha-card';
 import './components/ha-alert';
 import './components/ha-selector/ha-selector-select';
 import './components/ha-selector/ha-selector-boolean';
+import './components/ha-selector/ha-selector-condition';
+import './components/ha-selector/ha-selector-template';
+import * as contexts from './data/context';
+window.contexts=contexts;
 import './components/ha-form/ha-form';
 import './components/ha-form/ha-form-expandable';
 import './components/ha-icon-button';
@@ -21,7 +25,7 @@ import {handleAction} from './panels/lovelace/common/handle-action';
 window.handleAction=handleAction;
 `;
 const bundle=await esbuild.build({stdin:{contents:src,resolveDir:root+'/src',loader:'ts'},bundle:true,tsconfig:root+'/tsconfig.json',format:'iife',target:'es2022',write:false,conditions:['ha-source'],logLimit:5,
-define:{__STATIC_PATH__:'"/static/"',__DEV__:'false',__DEMO__:'false',__BUILD__:'"latest"',__VERSION__:'"2026.12"'},
+define:{__HASS_URL__:'null',__STATIC_PATH__:'"/static/"',__DEV__:'false',__DEMO__:'false',__BUILD__:'"latest"',__VERSION__:'"2026.12"'},
 plugins:[{name:'no-split',setup(build){
  // jsdom has no IndexedDB. Keep HA's actual icon lookup and SVG rendering.
  build.onResolve({filter:/^idb-keyval$/},args=>args.importer.endsWith("/data/iconsets.ts")?
@@ -36,13 +40,16 @@ plugins:[{name:'no-split',setup(build){
    export const clear=s=>s("readwrite",db=>db.clear());
    export const promisifyRequest=async value=>value;
  `}));
- build.onResolve({filter:/.*/},args=>args.kind==='dynamic-import'?{path:'stub',namespace:'lazy'}:null);
+ build.onResolve({filter:/.*/},args=>args.kind==='dynamic-import' && !args.path.includes('sortable') && !args.path.includes('resources/codemirror')?{path:'stub',namespace:'lazy'}:null);
  build.onLoad({filter:/.*/,namespace:'lazy'},()=>({contents:'export default {}'}));}}]});
 const fs=require('fs'), assert=require('node:assert/strict');
 const dom=new JSDOM('<!doctype html><body></body>',{runScripts:"outside-only",pretendToBeVisual:true,url:"http://localhost/"});
 const w=dom.window,d=w.document;
 w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
 w.ResizeObserver=w.IntersectionObserver=class{observe(){} unobserve(){} disconnect(){}};
+// jsdom has no layout engine. CodeMirror measures the cursor with a Range.
+w.Range.prototype.getClientRects=()=>[];
+w.Range.prototype.getBoundingClientRect=()=>new w.DOMRect();
 // Resolve the HA icon chunk locally, without a running Home Assistant server.
 const mdi=require(require.resolve("@mdi/js",{paths:[root]}));
 w.fetch=async url=>{
@@ -54,6 +61,16 @@ Object.assign(w.ElementInternals.prototype,{setValidity(){}, setFormValue(){}, v
 w.eval(bundle.outputFiles[0].text);
 w.eval(fs.readFileSync(require.resolve('../native-entrance-card.js'),'utf8'));
 const hass={language:'de',states:{'lock.test':{entity_id:'lock.test',attributes:{friendly_name:"Haustür"},state:'locked'},'binary_sensor.test':{state:'off'},'button.test':{state:'unknown'}},callService(...args){calls.push(args)},user:{id:"test"}};
+// Supply the same Lit contexts as the HA shell to the real condition picker.
+const i18n={translationMetadata:{translations:{de:{isRTL:false}}},language:'de',locale:{language:'de'},localize:key=>key,loadFragmentTranslation:async()=>{},loadBackendTranslation:async()=>{}};
+Object.assign(hass,i18n,{devices:{},areas:{},entities:{},config:{time_zone:"Europe/Berlin"}});
+const providers=new Map(Object.entries({
+  internationalizationContext:i18n,configContext:hass,statesContext:hass.states,
+  areasContext:{},devicesContext:{},entitiesContext:{},conditionDescriptionsContext:{},
+}).map(([name,value])=>[w.contexts[name],value]));
+d.addEventListener("context-request",ev=>{
+  if(providers.has(ev.context))ev.callback(providers.get(ev.context));
+});
 const cfg={contact:'binary_sensor.test',lock:'lock.test',button:'button.test'};
 let calls=[],dialogs=[],details=[];
 const card=d.createElement('entrance-card');card.setConfig(cfg);card.hass=hass;
@@ -157,7 +174,7 @@ const refreshFeature=async flags=>{
 };
 const interaction=name=>[...section("interactions").shadowRoot.querySelector("ha-form").shadowRoot.querySelectorAll("ha-selector")].find(el=>el.schema.name===name);
 await refreshFeature(0);
-assert(!section('advanced'));
+assert(section('advanced'));
 assert.equal(form.shadowRoot.querySelectorAll('ha-selector').length,2);
 assert(!interaction('button'));
 await change(interaction('tap'),'open');
@@ -171,7 +188,7 @@ assert.equal(form.data.tap,'open');
 assert.equal(interaction('button').value,cfg.button);
 assert(interaction('confirm'));
 await refreshFeature(1);
-assert(!section('advanced'));
+assert(section('advanced'));
 assert.equal(interaction('button').value,cfg.button);
 await change(interaction('tap'),'contact');
 assert.equal(updated.tap,'contact');
@@ -210,10 +227,10 @@ assert(!appearance('color').helper);
 await change(appearance('handle'),'left');
 const directions=()=>Array.from(appearance('swing').selector.select.options,o=>o.label);
 const selectedDirection=()=>appearance('swing').selector.select.options.find(o=>o.value===appearance('swing').value).label;
-assert.deepEqual(directions(),['Zu dir hin','Von dir weg']);
-assert.equal(selectedDirection(),'Zu dir hin');
+assert.deepEqual(directions(),['Nach innen','Nach außen']);
+assert.equal(selectedDirection(),'Nach innen');
 await change(appearance('swing'),'away');
-assert.equal(selectedDirection(),'Von dir weg');
+assert.equal(selectedDirection(),'Nach außen');
 assert.equal(appearance('handle_style').label,'Griffart');
 assert.deepEqual(Array.from(appearance('handle_style').selector.select.options,o=>o.value),['pull','lever','knob']);
 await change(appearance('handle_style'),'lever');
@@ -254,19 +271,21 @@ assert.equal(appearance('follow_sun').label,'Sonnenstand folgen');
 assert.equal(appearance('follow_sun').value,false);
 await change(appearance('follow_sun'),true);
 assert.equal(updated.follow_sun,true);
+const beforeView=JSON.parse(JSON.stringify(updated));
 await change(appearance('view'),'outside');
+assert.deepEqual(JSON.parse(JSON.stringify(updated)),{...beforeView,view:'outside'});
 for(const id of ["opening-view","pane","sidelights"])assert.equal(previewScene(id),"#hallway");
 assert.equal(preview.shadowRoot.querySelector("#sidelights").getAttribute("filter"),"url(#blur)");
-assert.equal(updated.side_windows,'right');
+assert.equal(updated.side_windows,'left');
 assert.equal(updated.opening_mechanism,'pivot');
 assert.equal(updated.follow_sun,true);
 await change(appearance('follow_sun'),false);
 assert(!('follow_sun' in updated));
 assert.equal(updated.frosted,true);
 assert.equal(updated.door_style,'glass');
-assert.deepEqual(directions(),['Zu dir hin','Von dir weg']);
-assert.equal(selectedDirection(),'Zu dir hin');
-assert.equal(updated.swing,undefined); // toward is the default
+assert.deepEqual(directions(),['Nach innen','Nach außen']);
+assert.equal(selectedDirection(),'Nach innen');
+assert.equal(updated.swing,'away');
 await change(appearance('view'),'inside');
 assert.equal(previewScene("pane"),"#garden");
 assert.equal(previewScene("opening-view"),"#garden");
@@ -277,7 +296,7 @@ assert(!('opening_mechanism' in updated));
 editor.removeEventListener("config-changed",renderPreview);
 preview.remove();
 console.log('HA style, viewing side and frosted window preview round trip OK');
-assert.equal(selectedDirection(),'Von dir weg');
+assert.equal(selectedDirection(),'Nach außen');
 assert.equal(updated.side_windows,'left');
 assert.equal(updated.frosted,true);
 await change(field('interactions',0),'open');
@@ -310,6 +329,7 @@ hass.states["button.badge"]={state:"unknown"};
 editor.setConfig({...cfg,lock:third,button:"button.badge"});await delay(40);
 await change(interaction("badge_tap"),"lock");
 assert.equal(updated.badge_action.action,"lock");
+assert(!interaction("badge_tap").helper);
 assert.equal(interaction("badge_hold_action").label,"Schlosssymbol gedrückt halten");
 assert.equal(form.data.confirm,true);
 card.setConfig(updated);await delay();
@@ -344,7 +364,7 @@ assert(!card.shadowRoot.querySelector("ha-alert").hidden);
 assert(card.shadowRoot.querySelector("ha-alert").shadowRoot);
 await change(primary()[1],nativeLock);
 assert.equal(updated.lock,nativeLock);
-assert.deepEqual(panels(),["appearance","interactions"]);
+assert.deepEqual(panels(),["appearance","interactions","advanced"]);
 assert.equal(form.data.tap,"lock");
 assert(!appearance('opening_mechanism'));assert(!appearance('swing'));
 assert.equal(field('interactions',0).label,'Tür antippen');
@@ -360,7 +380,7 @@ assert.deepEqual(details.slice(previousDetails),[nativeLock,nativeLock]);
 assert.equal(dialogs.length,previousDialogs);
 await change(primary()[0],cfg.contact);
 assert.equal(form.data.tap,"contact");
-assert.deepEqual(panels(),["appearance","interactions"]);
+assert.deepEqual(panels(),["appearance","interactions","advanced"]);
 assert(appearance('opening_mechanism'));assert(appearance('swing'));
 await change(field('interactions',0),'open');
 await change(field('interactions',1),false);
@@ -368,11 +388,105 @@ await change(field('interactions',4),'lock');
 assert.equal(updated.confirm,false);
 assert.equal(updated.badge_action.action,'lock');
 await change(primary()[0],undefined);
-assert.deepEqual(panels(),["appearance","interactions"]);
+assert.deepEqual(panels(),["appearance","interactions","advanced"]);
 assert(!appearance('opening_mechanism'));assert(!appearance('swing'));assert(!updated.confirm && !updated.badge_action && !updated.contact);
 assert.equal(form.data.tap,'lock');
 assert.equal(form.data.badge_tap,'more-info');
 assert.equal(calls.length,4);
+assert(!appearance("neutral_conditions"));
+const advanced=section("advanced").shadowRoot.querySelector("ha-expansion-panel");
+assert.equal(advanced.expanded,false);
+assert.equal(advanced.querySelector('[slot="header"]').textContent.trim(),"Erweitert");
+advanced.expanded=true;
+await delay(30);
+assert(!advanced.querySelector("ha-form").shadowRoot.querySelector("ha-form-constant"));
+const conditionField=()=>field("advanced",0).shadowRoot.querySelector("ha-selector-condition");
+const nativeConditions=()=>conditionField().shadowRoot.querySelector("ha-automation-condition");
+const conditionIntro=()=>conditionField().shadowRoot.querySelector("label");
+assert.equal(conditionIntro().textContent,"Entriegeltes Schloss grau anzeigen, wenn");
+assert.equal(conditionIntro().firstElementChild.style.paddingBlockEnd,"var(--ha-space-3)");
+assert.equal(conditionIntro().firstElementChild.style.fontWeight,"var(--ha-font-weight-normal)");
+w.HTMLElement.prototype.scrollIntoView=()=>{};
+nativeConditions().shadowRoot.querySelector(".buttons ha-button").click();
+assert.equal(dialogs.at(-1).type,"condition");
+dialogs.at(-1).add("template");
+await delay(60);
+assert.equal(updated.neutral_conditions[0].condition,"template");
+assert.equal(updated.neutral_conditions[0].value_template,"");
+const rules=[{condition:"template",value_template:"{{ true }}"}];
+const templateInput=["ha-automation-condition-row","ha-automation-condition-editor",
+  "ha-automation-condition-template","ha-form","ha-selector"].reduce((el,tag)=>{
+    const child=el.shadowRoot.querySelector(tag);
+    assert(child,tag);
+    return child;
+  },nativeConditions());
+assert(templateInput.selector.template);
+const jinja=templateInput.shadowRoot.querySelector("ha-selector-template").shadowRoot.querySelector("ha-code-editor");
+assert.equal(jinja.getAttribute("mode"),"jinja2");
+assert(jinja.hasTest);
+assert(jinja.shadowRoot.querySelector(".cm-content"));
+assert(!("advanced" in updated));
+jinja.codemirror.dispatch({changes:{from:0,insert:rules[0].value_template}});
+await delay(60);
+assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
+assert.equal(nativeConditions().conditions.length,1);
+const row=nativeConditions().shadowRoot.querySelector("ha-automation-condition-row");
+const toggleYaml=async()=>{
+  const menu=row.shadowRoot.querySelector("ha-dropdown");
+  const item=menu.querySelector('ha-dropdown-item[value="toggle_yaml_mode"]');
+  assert(item);
+  menu.dispatchEvent(new w.CustomEvent("wa-select",{detail:{item},bubbles:true,composed:true}));
+  await delay(50);
+};
+await toggleYaml();
+const conditionEditor=()=>row.shadowRoot.querySelector("ha-automation-condition-editor").shadowRoot;
+assert(conditionEditor().querySelector("ha-yaml-editor"));
+await toggleYaml();
+assert(conditionEditor().querySelector("ha-automation-condition-template"));
+assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
+assert(advanced.expanded);
+assert.equal(conditionIntro().textContent,"Entriegeltes Schloss grau anzeigen, wenn");
+console.log("HA Advanced conditions, Jinja code editor and per-condition YAML toggle OK");
+await change(appearance("view"),"outside");
+assert.deepEqual(JSON.parse(JSON.stringify(updated.neutral_conditions)),rules);
+const configured={...cfg,view:"inside",handle:"right",handle_style:"knob",other_handle:"lever",
+  opening_mechanism:"pivot",swing:"away",side_windows:"left",frosted:true,door_style:"glass",
+  color:"blue-grey",follow_sun:true,cylinder:true,confirm:false,neutral_conditions:rules,
+  badge_action:{action:"lock"},badge_hold_action:{action:"none"},grid_options:{columns:6}};
+editor.setConfig(structuredClone(configured));await delay(60);
+const selectBox=async(name,value)=>{
+  const group=box(name).shadowRoot.querySelector('ha-radio-group');
+  group.value=value;
+  group.dispatchEvent(new w.Event('change',{bubbles:true,composed:true}));
+  await delay(30);
+  assert.equal(box(name).value,value);
+};
+const snapshot=()=>JSON.parse(JSON.stringify(updated));
+await selectBox("view","outside");
+assert.deepEqual(snapshot(),{...configured,view:"outside"});
+assert.equal(selectedDirection(),"Nach innen");
+await selectBox("swing","toward");
+assert.equal(selectedDirection(),"Nach außen");
+assert(!("swing" in updated));
+await selectBox("swing","away");
+assert.deepEqual(snapshot(),{...configured,view:"outside"});
+await selectBox("side_windows","none");
+assert(!appearance("frosted"));
+assert.deepEqual(snapshot(),{...configured,view:"outside",side_windows:"none"});
+await selectBox("side_windows","left");
+assert.equal(appearance("frosted").value,true);
+await selectBox("view","inside");
+assert.deepEqual({view:"inside",...snapshot()},configured);
+await change(nativeConditions(),[]);
+assert(!("neutral_conditions" in updated));
+const {view,neutral_conditions,...remaining}=configured;
+assert.deepEqual(snapshot(),remaining);
+editor.setConfig({contact:cfg.contact});
+await delay(40);
+assert.deepEqual(panels(),["appearance","interactions"]);
+assert(!section("advanced"));
+assert.equal(calls.length,4);
+console.log("HA native condition selector, nested event, unrelated edit and clearing OK");
 console.log("HA empty setup, lock-only controls, panel ordering and safe contact removal OK");
 w.close()
 })().catch(err=>{console.error(err);process.exit(1)});

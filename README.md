@@ -27,7 +27,7 @@ With both connected, you can set up one-tap locking from the badge. If your lock
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.3.0` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.4` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -62,6 +62,32 @@ The examples use the default light theme. Home Assistant supplies the colors and
 | ![Grey question mark](docs/images/badges/unknown.svg) | `unknown` | Home Assistant has no definite lock state yet. |
 | ![Grey question mark](docs/images/badges/unknown.svg) | `unavailable` | The lock is unavailable or the configured entity is missing. The normal icon returns on recovery. |
 
+### When an unlocked door is expected
+
+With a lock selected, expand **Advanced** below **Interactions**. Under **Show the unlocked badge in gray when**, choose **Add condition**. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
+
+- Choose a time, entity state or group to build a rule visually.
+- Choose **Template** to write and test a Jinja expression in Home Assistant's code editor.
+- On an existing condition, open **⋮ → Edit in YAML** to edit that condition. **Show code editor** at the bottom of the card editor opens the entire card's YAML.
+
+Separate conditions must all match. To match **either** of two conditions, add an **Or** group and place both inside it. For example, this rule uses gray when someone is home or between 06:00 and 22:00, even if everyone is out.
+
+```yaml
+neutral_conditions:
+  - condition: or
+    conditions:
+      - condition: numeric_state
+        entity_id: zone.home
+        above: 0
+      - condition: time
+        after: "06:00:00"
+        before: "22:00:00"
+```
+
+For the same rule with a **Template** condition, enter `{{ states('zone.home') | int(0) > 0 or 6 <= now().hour < 22 }}`.
+
+No conditions are set by default. The regular unlocked color stays in use while Home Assistant is disconnected, waiting for a result or reporting an error. Empty or disabled-only groups also keep the regular color. The conditions do not affect other lock states, warnings, gestures or confirmations.
+
 ### When the badge changes temporarily
 
 | Badge | When it appears |
@@ -72,8 +98,6 @@ The examples use the default light theme. Home Assistant supplies the colors and
 A **grey badge with a question mark** means the lock state is uncertain. A faded **door** means the contact state is uncertain. If the dashboard loses its connection to Home Assistant, the card keeps the last image, blocks actions and discards pending confirmations.
 
 ## Match your door
-
-These previews show [v0.4.4](https://github.com/thomasgregg/native-entrance-card/releases/tag/v0.4.4).
 
 <img src="docs/images/door-styles.webp" alt="Modern with two clear side windows, sage Classic with one frosted window, oak Wood viewed from outside, and blue Glass without side windows." width="100%">
 
@@ -194,6 +218,7 @@ Set at least one of `contact` and `lock`. Use **Fit height to content** for auto
 | `frosted` | `true`, `false` for frosted side windows | `false` |
 | `handle` | `left`, `right` | `right` |
 | `handle_style` | `pull`, `lever`, `knob` on the visible side | `pull` |
+| `neutral_conditions` | List of [Home Assistant conditions](https://www.home-assistant.io/docs/scripts/conditions/) for the unlocked badge | None |
 | `cylinder` | `true`, `false` to show the key cylinder | `false` |
 | `follow_sun` | `true`, `false` to use solar scenery | `false` |
 

@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.3.0
+ * Native Entrance Card · 0.4.4
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -35,7 +35,7 @@ const MECHANISMS = ["hinged", "pivot"];
 const WINDOWS = ["none", "left", "right", "both"];
 const HANDLES = ["pull", "lever", "knob"];
 const DEFAULTS = {
-  door_style: "modern", side_windows: "both", frosted: false, view: "inside", other_handle: "lever",
+  door_style: "modern", side_windows: "both", frosted: false, view: "inside", neutral_conditions: [],
   opening_mechanism: "hinged", handle_style: "pull", cylinder: false, follow_sun: false,
   confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
@@ -80,7 +80,6 @@ const en = {
   interactions: "Interactions", tap: "Tap a closed door", open_action: "Tap an open door",
   hold_action: "Hold the door", badge_tap: "Tap the lock badge", badge_hold_action: "Hold the lock badge",
   lockDoor: "Lock door", "more-info": "More info", navigate: "Navigate", badge_path: "Navigation path",
-  lockHelp: "Only locks a closed door. Tapping again never unlocks it.",
   holdInfo: "Hold for more info", locking: "Locking", lockFailed: "Could not lock the door. Check the lock.",
   lockCode: "Use the lock controls to enter your code.",
   open: "Open door", none: "No action", confirm: "Confirm before opening",
@@ -91,11 +90,13 @@ const en = {
   door_style: "Door style", modern: "Modern", classic: "Classic", wood: "Wood", glass: "Glass", oak: "Natural oak",
   side_windows: "Side windows", both: "Both", noWindows: "None", frosted: "Frosted side windows",
   follow_sun: "Follow the sun",
+  advanced: "Advanced",
+  neutral_conditions: "Show the unlocked badge in gray when",
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
   handle: "Handle position", right: "Right", left: "Left",
   opening_mechanism: "Opening mechanism", hinged: "Hinged", pivot: "Pivot",
-  swing: "Opening direction", toward: "Toward you", away: "Away from you",
+  swing: "Opening direction", inward: "Opens inward", outward: "Opens outward",
   code: "Use the lock controls to enter a code and open the door.",
   failed: "Could not open the door. Check the lock and try again.",
   unavailable: "Unavailable", unknown: "Unknown", door: "Door",
@@ -116,7 +117,6 @@ const de = {
   interactions: "Interaktionen", tap: "Geschlossene Tür antippen", open_action: "Offene Tür antippen",
   hold_action: "Tür gedrückt halten", badge_tap: "Schlosssymbol antippen", badge_hold_action: "Schlosssymbol gedrückt halten",
   lockDoor: "Tür abschließen", "more-info": "Weitere Informationen", navigate: "Navigieren", badge_path: "Navigationspfad",
-  lockHelp: "Nur bei geschlossener Tür. Erneutes Tippen entriegelt sie nicht.",
   holdInfo: "Für Details gedrückt halten", locking: "Wird verriegelt", lockFailed: "Tür konnte nicht abgeschlossen werden. Bitte Schloss prüfen.",
   lockCode: "Gib den Code in den Schlossdetails ein.",
   open: "Tür öffnen", none: "Keine Aktion", confirm: "Öffnen bestätigen",
@@ -127,11 +127,13 @@ const de = {
   door_style: "Türstil", modern: "Modern", classic: "Klassisch", wood: "Holz", glass: "Glas", oak: "Eiche natur",
   side_windows: "Seitenfenster", both: "Beide", noWindows: "Keine", frosted: "Seitenfenster aus Milchglas",
   follow_sun: "Sonnenstand folgen",
+  advanced: "Erweitert",
+  neutral_conditions: "Entriegeltes Schloss grau anzeigen, wenn",
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
   handle: "Griffposition", right: "Rechts", left: "Links",
   opening_mechanism: "Öffnungsart", hinged: "Anschlagtür", pivot: "Pivottür",
-  swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
+  swing: "Öffnungsrichtung", inward: "Nach innen", outward: "Nach außen",
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
   failed: "Tür konnte nicht geöffnet werden. Bitte das Schloss prüfen.",
   unavailable: "Nicht verfügbar", unknown: "Unbekannt", door: "Tür",
@@ -172,7 +174,7 @@ function validate(config) {
       typeof config.follow_sun !== "boolean") {
     throw new Error("Invalid entrance appearance");
   }
-  if (!HANDLES.includes(config.handle_style) || !HANDLES.includes(config.other_handle) ||
+  if (!HANDLES.includes(config.handle_style) || (config.other_handle != null && !HANDLES.includes(config.other_handle)) ||
       typeof config.cylinder !== "boolean") {
     throw new Error("Invalid door hardware");
   }
@@ -187,24 +189,14 @@ function validate(config) {
   return config;
 }
 
-// Keep the same physical entrance when changing sides in the editor.
-// YAML positions are relative to the viewer.
-function oppositeSide(cfg) {
-  const mirror = side => side === "left" ? "right" : side === "right" ? "left" : side;
-  return {
-    handle: mirror(cfg.handle), side_windows: mirror(cfg.side_windows),
-    swing: cfg.swing === "toward" ? "away" : "toward",
-    handle_style: cfg.other_handle, other_handle: cfg.handle_style,
-  };
-}
-
 // HA selects the light or dark image for each box. The live preview alone
 // renders the complete entrance. The frame adapts mdi:door by Pictogrammers
 // (Apache 2.0, see docs/licenses) with the handle removed.
 function optionImage(body, size = 36) {
   const uri = fill => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}">${body}</svg>`);
-  return { src: uri("#303438"), src_dark: uri("#e1e3e5") };
+  // Embedded SVGs cannot inherit theme variables. Use HA neutral 20 and 90.
+  return { src: uri("#363636"), src_dark: uri("#e6e6e6") };
 }
 
 const OPTION_IMAGES = (() => {
@@ -234,7 +226,7 @@ const OPTION_IMAGES = (() => {
   };
 })();
 
-// All spacing, fields and expansion panels in the editor belong to ha-form.
+// Keep the editor fields and expansion panels in HA's form.
 class EntranceEditor extends HTMLElement {
   setConfig(config) { this._config = normalizeConfig(config); this._sync(); }
   set hass(hass) { this._hass = hass; this._sync(); }
@@ -247,12 +239,12 @@ class EntranceEditor extends HTMLElement {
         event.stopPropagation();
         const value = { ...event.detail.value };
         const old = { ...DEFAULTS, ...this._config };
-        if (value.view && value.view !== old.view) Object.assign(value, oppositeSide(old));
-        if (value.side_windows === "none") delete value.frosted;
         if (value.color === "oak" && old.door_style === "wood") delete value.color;
         const config = { ...this._config };
         delete config.confirm_text; // Retired card option in older dashboards.
         for (const key of [...Object.keys(DOMAINS), ...Object.keys(DEFAULTS)]) {
+          // ha-form sends every field. Keep explicit defaults and hidden preferences intact.
+          if (value[key] === this._formData[key]) continue;
           if (value[key] == null || value[key] === "" ||
               JSON.stringify(value[key]) === JSON.stringify(DEFAULTS[key])) delete config[key];
           else config[key] = value[key];
@@ -264,7 +256,8 @@ class EntranceEditor extends HTMLElement {
           if (badgeTap === "more-info") delete config.badge_action;
           else config.badge_action = { action: badgeTap };
         }
-        if (config.badge_action?.action === "navigate") {
+        if (config.badge_action?.action === "navigate" &&
+            (badgeTap !== this._formData.badge_tap || value.badge_path !== this._formData.badge_path)) {
           config.badge_action = { ...config.badge_action, navigation_path: value.badge_path || "" };
         }
         if (!config.lock) {
@@ -289,8 +282,10 @@ class EntranceEditor extends HTMLElement {
         // A previous opt-out of confirmation belongs to that specific opener.
         if (tap === "open" && (tap !== previousTap || !sameDoor ||
             config.button !== old.button)) delete config.confirm;
-        if (tap === defaultTap(config)) delete config.tap;
-        else config.tap = tap;
+        if (!sameDoor || config.button !== old.button || tap !== previousTap) {
+          if (tap === defaultTap(config)) delete config.tap;
+          else config.tap = tap;
+        }
         this.setConfig(config);
         emit(this, "config-changed", { config: { ...this._config } });
       });
@@ -302,7 +297,7 @@ class EntranceEditor extends HTMLElement {
     const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
       opening_mechanism: DEFAULTS.opening_mechanism,
       door_style: DEFAULTS.door_style, view: DEFAULTS.view, side_windows: DEFAULTS.side_windows,
-      follow_sun: DEFAULTS.follow_sun, frosted: false, other_handle: DEFAULTS.other_handle, handle_style: DEFAULTS.handle_style, cylinder: false,
+      follow_sun: DEFAULTS.follow_sun, frosted: false, handle_style: DEFAULTS.handle_style, cylinder: false,
       ...this._config, tap: tapFor(this._config),
       badge_tap: this._config.badge_action?.action ?? "more-info",
       badge_path: this._config.badge_action?.navigation_path };
@@ -326,11 +321,17 @@ class EntranceEditor extends HTMLElement {
     const unavailable = data.tap === "open" && !offerOpen;
     if (unavailable) data.tap = "";
     form.hass = this._hass;
-    const key = [t.door, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor,
+    const lang = this._hass.language || this._hass.locale?.language || "en";
+    const key = [lang, !!data.contact, data.tap, data.badge_tap, data.lock, defaultColor, data.view,
       data.side_windows === "none", !!data.button, nativeOpen,
       code, showButton, offerOpen].join("/");
     if (this._schemaKey !== key) {
       this._schemaKey = key;
+      // The automation picker uses the config translations even on a dashboard.
+      if (data.lock && this._translationLanguage !== lang) {
+        this._translationLanguage = lang;
+        this._hass.loadFragmentTranslation?.("config")?.catch(() => {});
+      }
       const action = (name, field) => ({
         name, selector: { ui_action: { actions: INFO_ACTIONS, default_action: "more-info" } },
         context: { entity_id: field },
@@ -345,6 +346,8 @@ class EntranceEditor extends HTMLElement {
         } },
       });
       const boxes = (name, values, labels) => select(name, values, labels, true);
+      // YAML stores motion relative to the viewer. Keep inward first in both views.
+      const swings = data.view === "outside" ? ["away", "toward"] : ["toward", "away"];
       const taps = [];
       if (offerOpen) taps.push("open");
       if (data.contact) taps.push("contact");
@@ -369,11 +372,19 @@ class EntranceEditor extends HTMLElement {
         }
         if (data.badge_tap === "lock") actions.push(action("badge_hold_action", "lock"));
       }
-      form.computeLabel = field => field.name === "tap" && !data.contact ? t.tapDoor : t[field.name] || field.name;
+      // Match the Map card's intro. The selector supplies the secondary color and
+      // its own label margin, so only add the space before the condition controls.
+      const conditionLabel = document.createElement("span");
+      conditionLabel.textContent = t.neutral_conditions;
+      conditionLabel.style.display = "block";
+      conditionLabel.style.fontWeight = "var(--ha-font-weight-normal)";
+      conditionLabel.style.paddingBlockEnd = "var(--ha-space-3)";
+      form.computeLabel = field => {
+        if (field.name === "neutral_conditions") return conditionLabel;
+        return field.name === "tap" && !data.contact ? t.tapDoor : t[field.name] || field.name;
+      };
       form.computeHelper = field => {
-        if (field.name === "badge_tap" && data.badge_tap === "lock") {
-          return code ? t.lockCode : t.lockHelp;
-        }
+        if (field.name === "badge_tap" && data.badge_tap === "lock" && code) return t.lockCode;
         if (field.name === "tap" && unavailable) return code ? t.code : t.noButton;
         if (field.name === "button") {
           if (code) return t.code;
@@ -395,7 +406,8 @@ class EntranceEditor extends HTMLElement {
             } } },
             boxes("view", ["inside", "outside"]),
             { ...boxes("opening_mechanism", MECHANISMS), visible: !!data.contact },
-            { ...boxes("swing", ["toward", "away"]), visible: !!data.contact },
+            { ...boxes("swing", swings, { [swings[0]]: t.inward, [swings[1]]: t.outward }),
+              visible: !!data.contact },
             boxes("side_windows", WINDOWS, { none: t.noWindows }),
             { name: "frosted", visible: data.side_windows !== "none", selector: { boolean: {} } },
             boxes("handle_style", HANDLES), boxes("handle", ["left", "right"]),
@@ -404,9 +416,14 @@ class EntranceEditor extends HTMLElement {
           ] },
         { type: "expandable", visible: configured, name: "interactions", icon: "mdi:gesture-tap",
           flatten: true, schema: actions },
+        { type: "expandable", visible: !!data.lock, name: "advanced", icon: "mdi:tune",
+          flatten: true, schema: [{ name: "neutral_conditions", selector: { condition: {} } }] },
       ];
     }
-    if (this._last !== this._config || form.data?.tap !== data.tap) { form.data = data; this._last = this._config; }
+    if (this._last !== this._config || form.data?.tap !== data.tap) {
+      this._formData = form.data = data;
+      this._last = this._config;
+    }
   }
 }
 
@@ -450,12 +467,6 @@ const scene = `
     <linearGradient id="grass" x2="0" y2="1">
       <stop stop-color="var(--grass-top)"/><stop offset="1" stop-color="var(--grass-bottom)"/>
     </linearGradient>
-    <linearGradient id="walk" x2="0" y2="1">
-      <stop stop-color="var(--path-top)"/><stop offset="1" stop-color="var(--path-bottom)"/>
-    </linearGradient>
-    <linearGradient id="hall" x2="0" y2="1">
-      <stop stop-color="var(--wall-top)"/><stop offset="1" stop-color="var(--wall-bottom)"/>
-    </linearGradient>
     <linearGradient id="tint" x2="0" y2="1">
       <stop stop-color="var(--tint-top)"/><stop offset=".5" stop-color="var(--tint-mid)"/>
       <stop offset="1" stop-color="var(--tint-bottom)"/>
@@ -473,16 +484,17 @@ const scene = `
     </g>
     <g id="garden">
       <use href="#landscape"/>
-      <g id="threshold"><path d="M52 168.22H138L148 190H52Z" fill="url(#walk)"/></g>
+      <g id="threshold"><path d="M52 168.22H138L148 190H52Z" fill="var(--floor)"/></g>
     </g>
     <g id="hallway">
-      <rect x="10" y="10" width="180" height="180" fill="url(#hall)"/>
+      <rect x="10" y="10" width="180" height="180" fill="var(--wall)"/>
       <path d="M10 161H190V190H10Z" fill="var(--floor)"/>
     </g>
     <clipPath id="glass-clip"><path id="glass-cut"/></clipPath>
     <clipPath id="opening"><path id="opening-cut" d="M47 10H153V200H47Z"/></clipPath>
     <clipPath id="lawn"><path id="lawn-cut" d="M10 160H53V168.22H135V160H190V190H10Z"/></clipPath>
     <clipPath id="opening-clip"><rect id="inner" y="10" height="180" rx="12"/></clipPath>
+    <clipPath id="leaf-clip"><path id="leaf-limit" d="M0 0H200V189H0Z"/></clipPath>
     <clipPath id="panes"><path id="pane-cut"/></clipPath>
   </defs>
   <rect id="frame" height="200" rx="22" fill="var(--frame)"/>
@@ -494,9 +506,15 @@ const scene = `
       <rect id="frost" x="10" y="10" width="180" height="180" fill="url(#haze)"/>
     </g>
     <use id="opening-view" href="#garden" clip-path="url(#opening)"/>
+    <g id="jamb-position">
+      <path id="jamb" transform="${doorInset}" d="M47 9.6H153.5V200H150.4V10.85H47Z" fill="var(--leaf)"/>
+    </g>
+  </g>
+  <rect id="border" class="opening-edge" x="9.5" y="9.5" width="181" height="181" rx="12.5"
+    fill="none" stroke="var(--frame)" stroke-width="3"/>
+  <g clip-path="url(#leaf-clip)">
     <g id="assembly">
       <g transform="${doorInset}">
-        <path id="jamb" d="M47 9.6H153.5V200H150.4V10.85H47Z" fill="var(--leaf)"/>
         <path id="edge" fill="var(--edge)"/>
         <path id="face" class="seam" fill="var(--leaf)" stroke="var(--seam,#22292f)" stroke-width="1.3"/>
       </g>
@@ -542,26 +560,22 @@ const scene = `
       </g>
     </g>
   </g>
-  <rect id="border" class="opening-edge" x="9.5" y="9.5" width="181" height="181" rx="12.5"
-    fill="none" stroke="var(--frame)" stroke-width="3"/>
 </svg>`;
 
 // Fraction of the leaf width measured from the edge opposite the handle.
 const PIVOT_INSET = 0.20;
+const OPEN_ANGLE = 32 * Math.PI / 180;
 
-// One rigid panel rotates around a fixed axis. In the receding view the eye is
-// above the threshold, so both edges converge. The approaching door keeps
-// its baseline projection to fit inside the illustration.
+// Both views use the same physical angle. A longer viewing distance keeps
+// the approaching corners close to the frame at dashboard scale.
 function positionDoor(parts, fraction, config) {
   const { swing, handle_style: handle, cylinder, door_style: style } = config;
   const away = swing === "away";
   const pivot = config.opening_mechanism === "pivot";
-  // Show both gaps on an inset pivot, including when the handle recedes.
-  const degrees = away && !pivot ? 26 : 40;
-  const angle = fraction * degrees * (away ? -1 : 1) * Math.PI / 180;
+  const angle = fraction * OPEN_ANGLE * (away ? -1 : 1);
   const pivotOffset = pivot && fraction > 0 ? 106 * PIVOT_INSET : 0;
   const c = Math.cos(angle), s = Math.sin(angle);
-  const distance = away ? 570 : 2150, eye = away ? 52 : 200;
+  const distance = away ? 1100 : 2600, eye = away ? 85 : 105;
   const point = (u, y, z = 0) => {
     const radius = u - pivotOffset;
     const scale = distance / (distance - radius * s - z * c);
@@ -575,14 +589,24 @@ function positionDoor(parts, fraction, config) {
   const start = pivotOffset ? "M" + point(0,200) + "L" + point(0,10) : "M47 200V10";
   parts.face.setAttribute("d", start + "L" + top + "L" + bottom + (receding ? "Z" : ""));
   parts.edge.setAttribute("d", away || fraction === 0 ? "" : "M" + top + "L" + point(106,10,-6) + "L" + back + "L" + bottom + "Z");
+  const project = (u, y) => {
+    const [x, v] = point(u,y);
+    return [config.mid + (config.handle === "left" ? -.9 : .9)*(x-100), 10+.9*v];
+  };
+  // The inside edge of the frame is at y=189. Only the approaching leaf
+  // can extend over it. Project the sill line around the same fixed axis.
+  let limit = "M0 0H200V189H0Z";
+  if (!away && fraction > 0) {
+    const sill = (189 - 10) / .9;
+    const [axis] = project(pivotOffset, sill);
+    const [x, y] = project(106, sill);
+    const slope = (y - 189) / (x - axis);
+    limit = "M0 0H200V" + (189 + slope*(200-axis)) + "L0," + (189 - slope*axis) + "Z";
+  }
+  parts["leaf-limit"].setAttribute("d", limit);
   const panes = doorPanes[style];
   if (panes || style === "classic" || style === "wood") {
-    // Project the cutouts onto the moving leaf. The view through them stays
-    // fixed in the world, even when the hinge and the side windows swap.
-    const project = (u, y) => {
-      const [x, v] = point(u,y);
-      return [config.mid + (config.handle === "left" ? -.9 : .9)*(x-100), 10+.9*v];
-    };
+    // The view through the projected cutouts stays fixed in the world.
     const quad = (a,b,x,y) => "M" + project(a,b) + "L" + project(x,b) +
       "L" + project(x,y) + "L" + project(a,y) + "Z";
     if (style === "classic") {
@@ -708,7 +732,7 @@ function applyAppearance(picture, parts, cfg) {
   parts["pane-cut"].setAttribute("d", (left ? paneLeft : "") + (right ? paneRight : ""));
   for (const id of ["pane-cut","opening-cut"]) parts[id].setAttribute("transform",inset);
   const mirror = cfg.handle === "left";
-  for (const id of ["assembly","fittings","threshold","lawn-cut"]) {
+  for (const id of ["jamb-position","assembly","fittings","threshold","lawn-cut"]) {
     if (!mirror && mid === 100) parts[id].removeAttribute("transform");
     else parts[id].setAttribute("transform", mirror ?
       "translate(" + (mid+100) + " 0) scale(-1 1)" : "translate(" + (mid-100) + " 0)");
@@ -720,29 +744,30 @@ const artworkStyles = `
     --frame:color-mix(in srgb, var(--disabled-color) 20%,
       var(--ha-dialog-surface-background, var(--card-background-color)));
     --leaf:${ANTHRACITE.light}; --steel:#d7dce0; --edge:#252d33;
-    --wall-top:#e6dccf; --wall-bottom:#f3eade; --floor:#d5b798;
-    --tint-top:#ffffff12; --tint-mid:#d7ecf814; --tint-bottom:#d7ecf825;
-    --haze-top:#ffffff73; --haze-bottom:#d8e6e98f;
+    /* HA cover fabric and fabric edge. The lighter shade is always the wall. */
+    --wall:#e1e1e1; --floor:#bdbdbd;
+    /* HA cover slot tint, with stripe/slot or fabric edge/metal for frost. */
+    --tint-top:#cfe8fb12; --tint-mid:#cfe8fb14; --tint-bottom:#cfe8fb25;
+    --haze-top:#ffffff73; --haze-bottom:#cfe8fb8f;
     --panel-line:color-mix(in srgb,var(--leaf) 66%,#101722);
-    --path-top:#d7dcdf; --path-bottom:#aeb7bd;
     --sky-top:#9ed3f6; --sky-bottom:#3f97e6; --warm:#fff; --cool:#2b86d9;
     --grass-top:#a8d49a; --grass-bottom:#7fb071 }
   .dark .picture { --leaf:${ANTHRACITE.dark}; --steel:#c5ccd2; --edge:#2b323a }
   .night .picture {
-    --wall-top:#ffdfa8; --wall-bottom:#f4c98f; --floor:#cd9761;
-    --tint-top:#ffdfa814; --tint-mid:#ffdfa81c; --tint-bottom:#f9bc7126;
-    --haze-top:#8e9bb466; --haze-bottom:#a9b5d074;
-    --path-top:#656c88; --path-bottom:#454b60;
+    --wall:#858e99; --floor:#5a6069;
+    --tint-top:#3b5f9614; --tint-mid:#3b5f961c; --tint-bottom:#3b5f9626;
+    --haze-top:#858e9966; --haze-bottom:#9aa5b074;
     --sky-top:#1a2140; --sky-bottom:#2c5490; --warm:#3e59a6; --cool:#0a1733;
     --grass-top:#3f6b45; --grass-bottom:#2b4a31 }
   .picture.custom-color, .dark .picture.custom-color {
     --leaf:var(--door-color); --edge:color-mix(in srgb,var(--leaf) 68%,black);
     --seam:color-mix(in srgb,var(--leaf) 50%,#18202a);
     --panel-line:color-mix(in srgb,var(--leaf) 76%,#101722) }
+  /* Only tint opacity changes with viewing side. */
   .picture.outside {
-    --tint-top:#c3e6fc58; --tint-mid:#8cc9f038; --tint-bottom:#4089c226 }
+    --tint-top:#cfe8fb58; --tint-mid:#cfe8fb38; --tint-bottom:#cfe8fb26 }
   .night .picture.outside {
-    --tint-top:#1a21401c; --tint-mid:#2c549019; --tint-bottom:#2c549012 }
+    --tint-top:#3b5f961c; --tint-mid:#3b5f9619; --tint-bottom:#3b5f9612 }
   /* Match HA's faint cover seams without making the door itself translucent. */
   .seam { stroke-opacity:.5 }
   .metal { fill:var(--steel); stroke:#172634; stroke-opacity:.35; stroke-width:1.15;
@@ -775,7 +800,7 @@ template.innerHTML = `
   .badge-target { pointer-events:auto; position:absolute; left:var(--badge-position,94%); top:7%; transform:translate(-50%,-50%); display:flex }
   #badge { display:grid; place-items:center; box-sizing:border-box; border-radius:50%;
     width:clamp(var(--ha-space-7),17cqi,var(--ha-space-12)); aspect-ratio:1;
-    background:var(--status); color:var(--ha-color-neutral-05,#101310);
+    background:var(--status); color:var(--ha-color-neutral-05,#141414);
     border:var(--ha-border-width-md) solid var(--ha-card-background,var(--card-background-color));
     container-type:inline-size; line-height:0 }
   /* Match the HA tile icon ratio using the circle inside the border. */
@@ -810,6 +835,18 @@ function lockColor(lock) {
 
 function connected(hass) {
   return !!hass && hass.connected !== false && hass.connection?.connected !== false;
+}
+
+// Core treats an empty AND as true, including while editing a new group.
+// Require a populated rule before allowing the unlocked color to change.
+function populatedConditions(rows) {
+  if (!Array.isArray(rows)) return false;
+  const active = rows.filter(row => row?.enabled !== false);
+  return active.length > 0 && active.every(row => {
+    if (!row) return false;
+    if (!["and", "or", "not"].includes(row.condition)) return true;
+    return populatedConditions(Array.isArray(row.conditions) ? row.conditions : [row.conditions]);
+  });
 }
 
 function hasInfoAction(action, id) {
@@ -907,7 +944,16 @@ class EntranceCard extends HTMLElement {
     cancelAnimationFrame(this._animation);
     this._clearWarning();
     const normalized = normalizeConfig(config);
-    const cfg = validate({ ...DEFAULTS, ...normalized, tap: normalized.tap ?? defaultTap(normalized) });
+    const cfg = { ...DEFAULTS, ...normalized, tap: normalized.tap ?? defaultTap(normalized) };
+    try {
+      validate(cfg);
+    } catch (error) {
+      this._stopBadgeWatch();
+      throw error;
+    }
+    const conditions = cfg.neutral_conditions;
+    this._badgeRule = cfg.lock && populatedConditions(conditions)
+      ? JSON.stringify([cfg.lock, conditions]) : undefined;
     cfg.tap = tapFor(cfg);
     this._config = cfg;
     if (!cfg.follow_sun) this._night = undefined;
@@ -927,6 +973,7 @@ class EntranceCard extends HTMLElement {
       this._last = undefined;
       this._clearWarning();
     }
+    if (!value) this._stopBadgeWatch();
     if (!connected(value) || (this._pending && (this._pending.connection !== value?.connection ||
         this._pending.user !== value?.user?.id))) {
       this._pending = undefined;
@@ -941,12 +988,56 @@ class EntranceCard extends HTMLElement {
   }
   disconnectedCallback() {
     this._pending = undefined;
+    this._stopBadgeWatch();
     this._clearWarning();
     this._display = undefined;
     this._last = undefined;
     this._motion = undefined;
     cancelAnimationFrame(this._animation);
     pressChanges.removeEventListener("change", this._refresh);
+  }
+
+  _stopBadgeWatch() {
+    const watch = this._badgeWatch;
+    this._badgeWatch = undefined;
+    // The card can disappear before Core acknowledges the subscription.
+    watch?.subscription?.then(unsubscribe => unsubscribe?.()).catch(() => {});
+  }
+
+  // Use the same Core subscription as HA's automation editor. No client-side
+  // timers or template evaluation. Only a current, error-free true can mute red.
+  _syncBadgeWatch(live) {
+    const { connection, user } = this._hass;
+    const rule = live.online && live.lock === "unlocked" && this._badgeRule;
+    if (!rule || !connection?.subscribeMessage) {
+      this._stopBadgeWatch();
+      return;
+    }
+    const current = this._badgeWatch;
+    if (current?.rule === rule && current.connection === connection && current.user === user?.id) return;
+    this._stopBadgeWatch();
+    const watch = { connection, user: user?.id, rule, neutral: false };
+    this._badgeWatch = watch;
+    watch.subscription = this._subscribeBadge(watch);
+  }
+
+  async _subscribeBadge(watch) {
+    try {
+      return await watch.connection.subscribeMessage(message => {
+        if (this._badgeWatch !== watch) return;
+        watch.neutral = message.result === true && message.error === undefined && !message.template_errors?.length;
+        this._render();
+      }, {
+        type: "subscribe_condition",
+        condition: { condition: "and", conditions: this._config.neutral_conditions },
+      });
+    } catch {
+      // Unsupported or incomplete conditions retain the normal badge until edited.
+      if (this._badgeWatch === watch && watch.neutral) {
+        watch.neutral = false;
+        this._render();
+      }
+    }
   }
 
   async _bind() {
@@ -1060,6 +1151,8 @@ class EntranceCard extends HTMLElement {
     const hass = this._hass, cfg = this._config, t = language(hass);
     if (!this._parts.setup.hidden) this._parts.setup.textContent = t.setup;
     const live = readState(hass, cfg);
+    if (this._badgeRule || this._badgeWatch) this._syncBadgeWatch(live);
+    const neutral = this._badgeWatch?.neutral === true;
     // Keep only the presentation across reconnects. Actions always read live HA state.
     if (live.online) this._display = live;
     const s = live.online || !this._display ? live :
@@ -1097,7 +1190,7 @@ class EntranceCard extends HTMLElement {
     const name = s.lockObj?.attributes?.friendly_name || t.door;
     const interactive = this._interactive();
     const key = [s.contact, s.lock, s.lockObj?.attributes?.icon, s.button, s.online, s.canPress,
-      s.protectedLock, code, command, this._warning, dark, night, name, hass.language, t.door, interactive].join("|");
+      s.protectedLock, code, command, this._warning, neutral, dark, night, name, hass.language, t.door, interactive].join("|");
     if (key === this._last) return;
     this._last = key;
     this._card.classList.toggle("dark", dark);
@@ -1111,7 +1204,8 @@ class EntranceCard extends HTMLElement {
     icon.icon = this._warning ? "mdi:lock-alert" : conflict || locking ? "mdi:lock-clock" :
       s.lock === "unknown" || s.lock === "unavailable" ? "mdi:lock-question" : undefined;
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
-      conflict || locking ? "var(--disabled-color)" : lockColor(s.lock));
+      conflict || locking ? "var(--disabled-color)" :
+      neutral ? "var(--state-inactive-color)" : lockColor(s.lock));
     const canTap = interactive && (s.contact === "on" ? hasInfoAction(cfg.open_action, cfg.contact) :
       cfg.tap === "open" ? !busy && (s.canPress ||
         (s.protectedLock && s.known && CONFIRMED.has(s.lock))) : cfg.tap !== "none" && !!cfg[cfg.tap]);

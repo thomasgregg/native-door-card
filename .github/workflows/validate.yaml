@@ -1,0 +1,19 @@
+name: Marketplace validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "27 4 * * *"
+
+permissions: {}
+
+jobs:
+  validate-marketplace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate dashboard card
+        uses: hacs/action@main
+        with:
+          category: plugin
