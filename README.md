@@ -19,7 +19,7 @@ The **door contact** moves the door on screen. The **lock** controls the badge i
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.0` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.1` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -102,6 +102,8 @@ With a door contact configured, choose **Appearance → Opening mechanism**. Bot
 
 - **Hinged** (default) swings from the edge opposite the handle.
 - **Pivot** rotates around an axis 20% of the door width in from that edge. The handle side follows **Opening direction** while the short end swings the other way.
+
+Both mechanisms show an open door at 32° from either side. The contact reports only open or closed, so the angle is illustrative.
 
 <img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening toward and away from the viewer. The pivot door leaves a small gap on the side opposite the handle." width="100%">
 

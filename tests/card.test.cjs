@@ -214,16 +214,47 @@ test("a named side door retains its own title",t=>{
   f.hass.states[config.lock].attributes.friendly_name="Gartentür";
   f.tap();assert.equal(f.actions[0].tap_action.confirmation.title,"Gartentür");
 });
-test("shared baseline and finite geometry during the full transition",t=>{
+test("the approaching door projects equally above and below the opening during motion",t=>{
   const f=fixture(t);
   f.w.matchMedia=()=>({matches:false});
   f.update("on","unlocked");
   for(let i=0;i<125;i++){
-    assert.match(f.face(),/^M47 200V10L[\d.]+,[\d.]+L[\d.]+,200$/);
+    const [,x,top,bottom]=f.face().match(/^M47 200V10L([\d.]+),([\d.]+)L\1,([\d.]+)$/).map(Number);
+    assert(x>137 && x<154);
+    assert(top<=10 && bottom>=200);
+    assert(Math.abs(10-top-(bottom-200))<1e-9);
     assert.doesNotMatch(f.find("svg").outerHTML,/NaN|Infinity|undefined/);
     f.advance(16);
   }
-  assert.match(f.face(),/L129\.\d+,200$/);
+  const bottom=Number(f.face().split(",").at(-1));
+  assert(bottom>202 && bottom<203);
+});
+test("both mechanisms open 32 degrees from either view and close flush with the sill",t=>{
+  const f=fixture(t);
+  const limit=()=>f.find("#leaf-limit").getAttribute("d");
+  const closed=f.face(), flat=limit();
+  for(const opening_mechanism of ["hinged","pivot"])for(const view of ["inside","outside"])
+  for(const swing of ["away","toward"])for(const handle of ["left","right"])
+  for(const side_windows of ["left","right","none","both"]){
+    f.card.setConfig({...config,opening_mechanism,view,swing,handle,side_windows});
+    f.update("on","unlocked");
+    const [x,top,,bottom]=f.face().match(/[\d.]+/g).slice(-4).map(Number);
+    const axis=opening_mechanism==="pivot"?21.2:0;
+    const scale=(bottom-top)/190;
+    const width=(x-100)/scale+53-axis;
+    assert(Math.abs(Math.acos(width/(106-axis))*180/Math.PI-32)<1e-8);
+    assert.equal(f.find("#jamb-position").getAttribute("transform"),f.find("#assembly").getAttribute("transform"));
+    if(swing==="toward"){
+      const [,right,left]=limit().match(/V([\d.]+)L0,([\d.]+)Z/).map(Number);
+      const mid={left:119.8,right:80.2,both:100,none:100}[side_windows];
+      const at=u=>left+(right-left)*(mid+(handle==="left"?-.9:.9)*(u-100))/200;
+      assert(Math.abs(at(47+axis)-189)<1e-8);
+      assert(at(x)>190 && at(x)<192);
+    }else assert.equal(limit(),flat);
+    f.update("off","unlocked");
+    assert.equal(limit(),flat);
+    assert.equal(f.face(),closed);
+  }
 });
 test("HA opening, sky and grass stay in cover coordinates in both modes and door states",t=>{
   const f=fixture(t);
@@ -515,7 +546,8 @@ test("both swings and handle sides keep their pivot, scene and badge placement",
     assert.equal(f.find("#assembly").getAttribute("transform"),
       handle==="left"?"translate(200 0) scale(-1 1)":null);
     const top=Number(f.face().match(/V10L[^,]+,([\d.]+)/)[1]);
-    assert(swing==="away"?top>10:top<10);if(swing==="toward")assert.match(f.face(),/,200$/);
+    const bottom=Number(f.face().match(/,([\d.]+)Z?$/)[1]);
+    assert(swing==="away"?top>10 && bottom<200:top<10 && bottom>200);
     for(const id of ["assembly","lawn-cut","threshold"])assert.equal(f.find("#"+id).hasAttribute("transform"),handle==="left");
     assert.equal(f.find("#sky").outerHTML,sky);
     assert(!f.find("#badge").closest("[transform]"));
@@ -727,15 +759,15 @@ test("the receding panel fits the frame and projects both edges from the same hi
         assert(underside>10 && underside<11);
         assert.equal(f.find("#jamb").getAttribute("fill"),"var(--leaf)");
         if (x<140) assert(top-halfSeam>underside);
-        assert(bottom<200 && bottom>185);
-        assert(Math.abs((top-10)/42-(200-bottom)/148)<1e-10);
+        assert(bottom<200 && bottom>194);
+        assert(Math.abs((top-10)/75-(200-bottom)/115)<1e-10);
         // Undo the perspective and recover the physical width at every frame.
         const k=(bottom-top)/190;
-        const width=Math.hypot((x-100)/k+53,570*(1/k-1));
+        const width=Math.hypot((x-100)/k+53,1100*(1/k-1));
         assert(Math.abs(width-106)<1e-9);
         assert.equal(f.find("#cast, #lighting, #rim, #reflection"),null);
       }
-      if(direction==="on")assert(last>138 && last<140);
+      if(direction==="on")assert(last>135 && last<136);
       else assert.equal(f.face(),closed);
     }
   }

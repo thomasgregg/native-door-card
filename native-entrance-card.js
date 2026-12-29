@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.4.0
+ * Native Entrance Card · 0.4.1
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -482,6 +482,7 @@ const scene = `
     <clipPath id="opening"><path id="opening-cut" d="M47 10H153V200H47Z"/></clipPath>
     <clipPath id="lawn"><path id="lawn-cut" d="M10 160H53V168.22H135V160H190V190H10Z"/></clipPath>
     <clipPath id="opening-clip"><rect id="inner" y="10" height="180" rx="12"/></clipPath>
+    <clipPath id="leaf-clip"><path id="leaf-limit" d="M0 0H200V189H0Z"/></clipPath>
     <clipPath id="panes"><path id="pane-cut"/></clipPath>
   </defs>
   <rect id="frame" height="200" rx="22" fill="var(--frame)"/>
@@ -493,9 +494,15 @@ const scene = `
       <rect id="frost" x="10" y="10" width="180" height="180" fill="url(#haze)"/>
     </g>
     <use id="opening-view" href="#garden" clip-path="url(#opening)"/>
+    <g id="jamb-position">
+      <path id="jamb" transform="${doorInset}" d="M47 9.6H153.5V200H150.4V10.85H47Z" fill="var(--leaf)"/>
+    </g>
+  </g>
+  <rect id="border" class="opening-edge" x="9.5" y="9.5" width="181" height="181" rx="12.5"
+    fill="none" stroke="var(--frame)" stroke-width="3"/>
+  <g clip-path="url(#leaf-clip)">
     <g id="assembly">
       <g transform="${doorInset}">
-        <path id="jamb" d="M47 9.6H153.5V200H150.4V10.85H47Z" fill="var(--leaf)"/>
         <path id="edge" fill="var(--edge)"/>
         <path id="face" class="seam" fill="var(--leaf)" stroke="var(--seam,#22292f)" stroke-width="1.3"/>
       </g>
@@ -541,26 +548,22 @@ const scene = `
       </g>
     </g>
   </g>
-  <rect id="border" class="opening-edge" x="9.5" y="9.5" width="181" height="181" rx="12.5"
-    fill="none" stroke="var(--frame)" stroke-width="3"/>
 </svg>`;
 
 // Fraction of the leaf width measured from the edge opposite the handle.
 const PIVOT_INSET = 0.20;
+const OPEN_ANGLE = 32 * Math.PI / 180;
 
-// One rigid panel rotates around a fixed axis. In the receding view the eye is
-// above the threshold, so both edges converge. The approaching door keeps
-// its baseline projection to fit inside the illustration.
+// Both views use the same physical angle. A longer viewing distance keeps
+// the approaching corners close to the frame at dashboard scale.
 function positionDoor(parts, fraction, config) {
   const { swing, handle_style: handle, cylinder, door_style: style } = config;
   const away = swing === "away";
   const pivot = config.opening_mechanism === "pivot";
-  // Show both gaps on an inset pivot, including when the handle recedes.
-  const degrees = away && !pivot ? 26 : 40;
-  const angle = fraction * degrees * (away ? -1 : 1) * Math.PI / 180;
+  const angle = fraction * OPEN_ANGLE * (away ? -1 : 1);
   const pivotOffset = pivot && fraction > 0 ? 106 * PIVOT_INSET : 0;
   const c = Math.cos(angle), s = Math.sin(angle);
-  const distance = away ? 570 : 2150, eye = away ? 52 : 200;
+  const distance = away ? 1100 : 2600, eye = away ? 85 : 105;
   const point = (u, y, z = 0) => {
     const radius = u - pivotOffset;
     const scale = distance / (distance - radius * s - z * c);
@@ -574,14 +577,24 @@ function positionDoor(parts, fraction, config) {
   const start = pivotOffset ? "M" + point(0,200) + "L" + point(0,10) : "M47 200V10";
   parts.face.setAttribute("d", start + "L" + top + "L" + bottom + (receding ? "Z" : ""));
   parts.edge.setAttribute("d", away || fraction === 0 ? "" : "M" + top + "L" + point(106,10,-6) + "L" + back + "L" + bottom + "Z");
+  const project = (u, y) => {
+    const [x, v] = point(u,y);
+    return [config.mid + (config.handle === "left" ? -.9 : .9)*(x-100), 10+.9*v];
+  };
+  // The inside edge of the frame is at y=189. Only the approaching leaf
+  // can extend over it. Project the sill line around the same fixed axis.
+  let limit = "M0 0H200V189H0Z";
+  if (!away && fraction > 0) {
+    const sill = (189 - 10) / .9;
+    const [axis] = project(pivotOffset, sill);
+    const [x, y] = project(106, sill);
+    const slope = (y - 189) / (x - axis);
+    limit = "M0 0H200V" + (189 + slope*(200-axis)) + "L0," + (189 - slope*axis) + "Z";
+  }
+  parts["leaf-limit"].setAttribute("d", limit);
   const panes = doorPanes[style];
   if (panes || style === "classic" || style === "wood") {
-    // Project the cutouts onto the moving leaf. The view through them stays
-    // fixed in the world, even when the hinge and the side windows swap.
-    const project = (u, y) => {
-      const [x, v] = point(u,y);
-      return [config.mid + (config.handle === "left" ? -.9 : .9)*(x-100), 10+.9*v];
-    };
+    // The view through the projected cutouts stays fixed in the world.
     const quad = (a,b,x,y) => "M" + project(a,b) + "L" + project(x,b) +
       "L" + project(x,y) + "L" + project(a,y) + "Z";
     if (style === "classic") {
@@ -707,7 +720,7 @@ function applyAppearance(picture, parts, cfg) {
   parts["pane-cut"].setAttribute("d", (left ? paneLeft : "") + (right ? paneRight : ""));
   for (const id of ["pane-cut","opening-cut"]) parts[id].setAttribute("transform",inset);
   const mirror = cfg.handle === "left";
-  for (const id of ["assembly","fittings","threshold","lawn-cut"]) {
+  for (const id of ["jamb-position","assembly","fittings","threshold","lawn-cut"]) {
     if (!mirror && mid === 100) parts[id].removeAttribute("transform");
     else parts[id].setAttribute("transform", mirror ?
       "translate(" + (mid+100) + " 0) scale(-1 1)" : "translate(" + (mid-100) + " 0)");
