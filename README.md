@@ -10,11 +10,19 @@
 
 <img src="docs/images/entrance.webp" alt="Modern anthracite door, sage Classic with a frosted side window, natural oak Wood with a knob, and a blue Glass door." width="100%">
 
+</div>
+
+**Native Entrance Card** shows your front door on your Home Assistant dashboard. The door on screen swings open and closed with your contact sensor. A separate badge shows your smart lock’s status. Use either one on its own or pair them to spot a door that’s **closed but still unlocked**.
+
+With both connected, you can set up one-tap locking from the badge. If your lock supports unlatching or you have an unlatch button, you can also tap the door to let someone in. Confirmation is on by default.
+
+**Make it look like your door.** Choose the style, color, windows, handle and swing direction in the visual editor. Let the scenery follow sunrise and sunset. No YAML required.
+
+<div align="center">
+
 [Installation](#installation) · [Setup](#set-up-your-door) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
 
 </div>
-
-The **door contact** moves the door on screen. The **lock** controls the badge in the top right. If you unlock a closed door, the badge changes immediately when the lock reports back. The door stays closed until the contact reports that it is open.
 
 ## Installation
 
