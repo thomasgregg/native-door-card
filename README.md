@@ -18,7 +18,7 @@ Choose the door style, windows, handle and opening direction in the visual edito
 
 <div align="center">
 
-[Setup](#set-up-your-door) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
+[Setup](#set-up-your-door) · [Battery warnings](#battery-warnings) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
 
 </div>
 
@@ -38,7 +38,7 @@ You can also go to **Settings → Marketplace → Add from link** and paste `htt
 <details>
 <summary>Manual installation</summary>
 
-Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/latest/download/native-door-card.js) and copy it to `/config/www/native-door-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-door-card.js?v=2.0.0` as a JavaScript module. Change the version in the URL when you update the file.
+Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/latest/download/native-door-card.js) and copy it to `/config/www/native-door-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-door-card.js?v=2.1.0-beta.1` as a JavaScript module. Change the version in the URL when you update the file.
 
 </details>
 
@@ -47,6 +47,8 @@ Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/r
 ## Set up your door
 
 Edit a dashboard, choose **Add card** and search for **Native Door Card**. Select **Door contact**, **Lock** or both. The editor shows the options available for your selection.
+
+Home Assistant’s picker puts related entities first. Look for door and opening sensors, locks on the contact’s device and buttons on the lock’s device. You can still search the full list and choose a different entity. Check what each button does before selecting it. Changing the lock in the editor clears the previous unlatch button and its confirmation preference.
 
 <details>
 <summary>See the visual editor</summary>
@@ -65,6 +67,14 @@ Under **Appearance**, choose a style and switch between inside and outside views
 | [Contact, lock and unlatch button](examples/front-door.yaml) | Door position and lock state | Ask to open the closed door |
 
 For a contact, choose a binary sensor that reports `on` when open and `off` when closed. A stationary door without a contact gives no information about its physical position.
+
+## Battery warnings
+
+A battery badge appears in the upper left only when the door contact or lock reports a low battery. Tap it to open the affected sensor in Home Assistant’s **More info** dialog. If both batteries are low, choose the device first. The lock badge and door actions stay independent.
+
+The card looks for battery sensors on each selected device. A low-battery binary sensor takes priority. If its state is unavailable or the device has no such sensor, a valid battery level of **20% or less** triggers the warning. Missing and unknown readings never count as zero.
+
+If the battery belongs to another device or several readings match, select the battery sensor under **Advanced**. This overrides automatic detection for that device. Clear the field to restore automatic detection.
 
 ## Lock states
 
@@ -223,6 +233,8 @@ handle_style: pull
 | `contact` | `binary_sensor.*` | Omit for lock only |
 | `lock` | `lock.*` | Omit for contact only |
 | `button` | `button.*` for releasing the latch | No override |
+| `contact_battery` | Battery percentage sensor or low-battery binary sensor for the door contact | Same device |
+| `lock_battery` | Battery percentage sensor or low-battery binary sensor for the lock | Same device |
 | `grid_options` | Home Assistant Sections layout | `columns: 6`, `rows: auto` |
 
 Set at least one of `contact` and `lock`. Use **Fit height to content** for automatic height. With fixed rows, the drawing scales to fit.
