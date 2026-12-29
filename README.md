@@ -19,7 +19,7 @@ The **door contact** moves the door on screen. The **lock** controls the badge i
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.0-beta.1` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.4.0` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -124,7 +124,7 @@ Older cards keep their saved appearance. The editor preserves the legacy `other_
 
 ### Glass and side windows
 
-From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway, with warmer lighting at night. The view stays in place as the door swings. Only the glass has a subtle tint.
+From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway. The path and hallway floor share the same gray in daylight and a darker gray at night. The wall stays lighter than the floor. The view stays in place as the door swings. Only the glass has a subtle tint.
 
 Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear. If you hide the side windows, the editor remembers this setting for when you show them again.
 

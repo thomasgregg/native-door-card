@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.4.0-beta.1
+ * Native Entrance Card · 0.4.0
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -195,7 +195,8 @@ function validate(config) {
 function optionImage(body, size = 36) {
   const uri = fill => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}">${body}</svg>`);
-  return { src: uri("#303438"), src_dark: uri("#e1e3e5") };
+  // Embedded SVGs cannot inherit theme variables. Use HA neutral 20 and 90.
+  return { src: uri("#363636"), src_dark: uri("#e6e6e6") };
 }
 
 const OPTION_IMAGES = (() => {
@@ -454,12 +455,6 @@ const scene = `
     <linearGradient id="grass" x2="0" y2="1">
       <stop stop-color="var(--grass-top)"/><stop offset="1" stop-color="var(--grass-bottom)"/>
     </linearGradient>
-    <linearGradient id="walk" x2="0" y2="1">
-      <stop stop-color="var(--path-top)"/><stop offset="1" stop-color="var(--path-bottom)"/>
-    </linearGradient>
-    <linearGradient id="hall" x2="0" y2="1">
-      <stop stop-color="var(--wall-top)"/><stop offset="1" stop-color="var(--wall-bottom)"/>
-    </linearGradient>
     <linearGradient id="tint" x2="0" y2="1">
       <stop stop-color="var(--tint-top)"/><stop offset=".5" stop-color="var(--tint-mid)"/>
       <stop offset="1" stop-color="var(--tint-bottom)"/>
@@ -477,10 +472,10 @@ const scene = `
     </g>
     <g id="garden">
       <use href="#landscape"/>
-      <g id="threshold"><path d="M52 168.22H138L148 190H52Z" fill="url(#walk)"/></g>
+      <g id="threshold"><path d="M52 168.22H138L148 190H52Z" fill="var(--floor)"/></g>
     </g>
     <g id="hallway">
-      <rect x="10" y="10" width="180" height="180" fill="url(#hall)"/>
+      <rect x="10" y="10" width="180" height="180" fill="var(--wall)"/>
       <path d="M10 161H190V190H10Z" fill="var(--floor)"/>
     </g>
     <clipPath id="glass-clip"><path id="glass-cut"/></clipPath>
@@ -724,29 +719,30 @@ const artworkStyles = `
     --frame:color-mix(in srgb, var(--disabled-color) 20%,
       var(--ha-dialog-surface-background, var(--card-background-color)));
     --leaf:${ANTHRACITE.light}; --steel:#d7dce0; --edge:#252d33;
-    --wall-top:#e6dccf; --wall-bottom:#f3eade; --floor:#d5b798;
-    --tint-top:#ffffff12; --tint-mid:#d7ecf814; --tint-bottom:#d7ecf825;
-    --haze-top:#ffffff73; --haze-bottom:#d8e6e98f;
+    /* HA cover fabric and fabric edge. The lighter shade is always the wall. */
+    --wall:#e1e1e1; --floor:#bdbdbd;
+    /* HA cover slot tint, with stripe/slot or fabric edge/metal for frost. */
+    --tint-top:#cfe8fb12; --tint-mid:#cfe8fb14; --tint-bottom:#cfe8fb25;
+    --haze-top:#ffffff73; --haze-bottom:#cfe8fb8f;
     --panel-line:color-mix(in srgb,var(--leaf) 66%,#101722);
-    --path-top:#d7dcdf; --path-bottom:#aeb7bd;
     --sky-top:#9ed3f6; --sky-bottom:#3f97e6; --warm:#fff; --cool:#2b86d9;
     --grass-top:#a8d49a; --grass-bottom:#7fb071 }
   .dark .picture { --leaf:${ANTHRACITE.dark}; --steel:#c5ccd2; --edge:#2b323a }
   .night .picture {
-    --wall-top:#ffdfa8; --wall-bottom:#f4c98f; --floor:#cd9761;
-    --tint-top:#ffdfa814; --tint-mid:#ffdfa81c; --tint-bottom:#f9bc7126;
-    --haze-top:#8e9bb466; --haze-bottom:#a9b5d074;
-    --path-top:#656c88; --path-bottom:#454b60;
+    --wall:#858e99; --floor:#5a6069;
+    --tint-top:#3b5f9614; --tint-mid:#3b5f961c; --tint-bottom:#3b5f9626;
+    --haze-top:#858e9966; --haze-bottom:#9aa5b074;
     --sky-top:#1a2140; --sky-bottom:#2c5490; --warm:#3e59a6; --cool:#0a1733;
     --grass-top:#3f6b45; --grass-bottom:#2b4a31 }
   .picture.custom-color, .dark .picture.custom-color {
     --leaf:var(--door-color); --edge:color-mix(in srgb,var(--leaf) 68%,black);
     --seam:color-mix(in srgb,var(--leaf) 50%,#18202a);
     --panel-line:color-mix(in srgb,var(--leaf) 76%,#101722) }
+  /* Only tint opacity changes with viewing side. */
   .picture.outside {
-    --tint-top:#c3e6fc58; --tint-mid:#8cc9f038; --tint-bottom:#4089c226 }
+    --tint-top:#cfe8fb58; --tint-mid:#cfe8fb38; --tint-bottom:#cfe8fb26 }
   .night .picture.outside {
-    --tint-top:#1a21401c; --tint-mid:#2c549019; --tint-bottom:#2c549012 }
+    --tint-top:#3b5f961c; --tint-mid:#3b5f9619; --tint-bottom:#3b5f9612 }
   /* Match HA's faint cover seams without making the door itself translucent. */
   .seam { stroke-opacity:.5 }
   .metal { fill:var(--steel); stroke:#172634; stroke-opacity:.35; stroke-width:1.15;
@@ -779,7 +775,7 @@ template.innerHTML = `
   .badge-target { pointer-events:auto; position:absolute; left:var(--badge-position,94%); top:7%; transform:translate(-50%,-50%); display:flex }
   #badge { display:grid; place-items:center; box-sizing:border-box; border-radius:50%;
     width:clamp(var(--ha-space-7),17cqi,var(--ha-space-12)); aspect-ratio:1;
-    background:var(--status); color:var(--ha-color-neutral-05,#101310);
+    background:var(--status); color:var(--ha-color-neutral-05,#141414);
     border:var(--ha-border-width-md) solid var(--ha-card-background,var(--card-background-color));
     container-type:inline-size; line-height:0 }
   /* Match the HA tile icon ratio using the circle inside the border. */

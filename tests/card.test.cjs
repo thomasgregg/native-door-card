@@ -926,7 +926,7 @@ test("the path stays aligned behind the moving pane and the open doorway",t=>{
     const scene=f.find("#pane").getAttribute("href");
     assert.equal(scene,f.find("#opening-view").getAttribute("href"));
     assert(f.find(scene+' use[href="#landscape"]'));
-    const path=f.find(scene+' path[fill="url(#walk)"]');
+    const path=f.find(scene+' #threshold path[fill="var(--floor)"]');
     assert.ok(path);
     const alignment=()=>[path.parentElement,f.find("#lawn-cut")].map(el=>el.getAttribute("transform"));
     const transform=f.find("#assembly").getAttribute("transform");
@@ -939,10 +939,36 @@ test("the path stays aligned behind the moving pane and the open doorway",t=>{
   }
 });
 
+test("both views share the solar palette and frost but keep their own tint opacity",t=>{
+  const f=fixture(t);
+  // Resolve the card stylesheet in the document because jsdom skips shadow styles.
+  f.d.head.append(f.find("style").cloneNode(true));
+  const wrapper=f.d.createElement("div"), picture=f.d.createElement("div");
+  wrapper.append(picture);
+  f.d.body.append(wrapper);
+  const names=["wall","floor","tint-top","tint-mid","tint-bottom","haze-top","haze-bottom"];
+  for(const view of ["inside","outside","inside"]){
+    f.card.setConfig({...config,view,frosted:true,follow_sun:true});
+    for(const night of [true,false]){
+      f.hass.themes.darkMode=!night;
+      f.hass.states["sun.sun"]={state:night?"below_horizon":"above_horizon"};
+      f.update();
+      wrapper.className=f.find("ha-card").className;
+      picture.className=f.find(".picture").className;
+      const style=f.w.getComputedStyle(picture);
+      const outside=night ? ["#3b5f961c","#3b5f9619","#3b5f9612"] : ["#cfe8fb58","#cfe8fb38","#cfe8fb26"];
+      const inside=night ? ["#3b5f9614","#3b5f961c","#3b5f9626"] : ["#cfe8fb12","#cfe8fb14","#cfe8fb25"];
+      const frost=night ? ["#858e9966","#9aa5b074"] : ["#ffffff73","#cfe8fb8f"];
+      assert.deepEqual(names.map(name=>style.getPropertyValue("--"+name).trim()),
+        [night?"#858e99":"#e1e1e1",night?"#5a6069":"#bdbdbd",...(view==="outside"?outside:inside),...frost]);
+    }
+  }
+});
+
 test("clear panes and side windows share the open view and only the glass is tinted",t=>{
   const f=fixture(t);
   const href=id=>f.find("#"+id).getAttribute("href");
-  const wall=f.find('#hallway rect[fill="url(#hall)"]');
+  const wall=f.find('#hallway rect[fill="var(--wall)"]');
   assert.deepEqual(["x","y","width","height"].map(k=>Number(wall.getAttribute(k))),[10,10,180,180]);
   assert(f.find('#hallway path[fill="var(--floor)"]'));
   assert(f.find('rect#glazing[fill="url(#tint)"]'));
@@ -1113,7 +1139,7 @@ test("only styles and side windows get monochrome icons, independent of the live
         const size=field.name==="handle_style"?"20":"36";
         assert.equal(svg.getAttribute("width"),size);
         assert.equal(svg.getAttribute("height"),size);
-        assert(svg.getAttribute("fill"));
+        assert.equal(svg.getAttribute("fill"),uri===image.src?"#363636":"#e6e6e6");
         assert(svg.children.length>0);
         assert.equal(svg.querySelector("[fill],[opacity],[fill-opacity]"),null);
         if(geometry)assert.equal(svg.innerHTML,geometry);
