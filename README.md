@@ -19,7 +19,7 @@ The **door contact** moves the door on screen. The **lock** controls the badge i
 ## Installation
 
 - **Community store** — Add `https://github.com/thomasgregg/native-entrance-card` as a custom dashboard repository in Marketplace or HACS. Select **Native Entrance Card** and install the version you want if it is listed.
-- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.2.1` as a JavaScript module. Change `v` to match the file whenever you update it.
+- **Manual** — Download [native-entrance-card.js](https://github.com/thomasgregg/native-entrance-card/releases/latest/download/native-entrance-card.js) and copy it to `/config/www/native-entrance-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-entrance-card.js?v=0.3.0` as a JavaScript module. Change `v` to match the file whenever you update it.
 
 Register the card only once, then reload the dashboard. If you switch installation methods, remove the old resource entry. The card type stays `custom:entrance-card`.
 
@@ -73,6 +73,17 @@ Choose a **Door style** under **Appearance**. To recreate one of the four design
 | [Classic](examples/styles/classic.yaml) | Sage `#83a695`, frosted window on the right | Lever on the left, key cylinder |
 | [Wood](examples/styles/wood.yaml) | Natural oak, two side windows seen from outside | Knob on the right, key cylinder |
 | [Glass](examples/styles/glass.yaml) | Blue `#2d5267`, glazed door without side windows | Lever on the left |
+
+### Opening mechanism
+
+With a door contact configured, choose **Appearance → Opening mechanism**. Both options work with all four door styles.
+
+- **Hinged** (default) swings from the edge opposite the handle.
+- **Pivot** rotates around an axis 20% of the door width in from that edge. The handle side follows **Opening direction** while the short end swings the other way.
+
+<img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening toward and away from the viewer. The pivot door leaves a small gap on the side opposite the handle." width="100%">
+
+For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot door example](examples/mechanisms/pivot.yaml). The offset is illustrative. A lock-only card stays still.
 
 ### Viewing side and opening direction
 
@@ -158,6 +169,7 @@ Set at least one of `contact` and `lock`. Use **Fit height to content** for auto
 | `door_style` | `modern`, `classic`, `wood`, `glass` | `modern` |
 | `color` | Home Assistant color such as `blue-grey` or quoted hex such as `"#33685a"` | Anthracite, natural oak for `wood` |
 | `view` | `inside`, `outside` | `inside` |
+| `opening_mechanism` | `hinged`, `pivot` | `hinged` |
 | `swing` | `toward`, `away` | `toward` |
 | `side_windows` | `none`, `left`, `right`, `both` | `both` |
 | `frosted` | `true`, `false` for frosted side windows | `false` |

@@ -1,0 +1,8 @@
+type: custom:entrance-card
+contact: binary_sensor.front_door_contact
+lock: lock.front_door
+door_style: modern
+opening_mechanism: pivot
+swing: toward
+handle: right
+side_windows: none

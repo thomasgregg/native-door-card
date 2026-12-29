@@ -1,5 +1,5 @@
 /**
- * Native Entrance Card · 0.2.1
+ * Native Entrance Card · 0.3.0
  * https://github.com/thomasgregg/native-entrance-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -31,11 +31,12 @@ const EDITOR = TAG + "-editor";
 const ANTHRACITE = { light: "#373f45", dark: "#424b53" };
 const OAK = "#9c6037";
 const STYLES = ["modern", "classic", "wood", "glass"];
+const MECHANISMS = ["hinged", "pivot"];
 const WINDOWS = ["none", "left", "right", "both"];
 const HANDLES = ["pull", "lever", "knob"];
 const DEFAULTS = {
   door_style: "modern", side_windows: "both", frosted: false, view: "inside", other_handle: "lever",
-  handle_style: "pull", cylinder: false, follow_sun: false,
+  opening_mechanism: "hinged", handle_style: "pull", cylinder: false, follow_sun: false,
   confirm: true, handle: "right", swing: "toward", color: "anthracite",
   hold_action: { action: "more-info" }, badge_action: { action: "more-info" },
   open_action: { action: "more-info" }, badge_hold_action: { action: "more-info" },
@@ -93,6 +94,7 @@ const en = {
   view: "Viewing side", inside: "Inside", outside: "Outside",
   handle_style: "Handle style", pull: "Long pull", lever: "Lever", knob: "Knob", cylinder: "Key cylinder",
   handle: "Handle position", right: "Right", left: "Left",
+  opening_mechanism: "Opening mechanism", hinged: "Hinged", pivot: "Pivot",
   swing: "Opening direction", toward: "Toward you", away: "Away from you",
   code: "Use the lock controls to enter a code and open the door.",
   failed: "Could not open the door. Check the lock and try again.",
@@ -128,6 +130,7 @@ const de = {
   view: "Ansicht", inside: "Innen", outside: "Außen",
   handle_style: "Griffart", pull: "Stangengriff", lever: "Türklinke", knob: "Türknauf", cylinder: "Schließzylinder",
   handle: "Griffposition", right: "Rechts", left: "Links",
+  opening_mechanism: "Öffnungsart", hinged: "Anschlagtür", pivot: "Pivottür",
   swing: "Öffnungsrichtung", toward: "Zu dir hin", away: "Von dir weg",
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
   failed: "Tür konnte nicht geöffnet werden. Bitte das Schloss prüfen.",
@@ -163,6 +166,7 @@ function validate(config) {
   if (!["right", "left"].includes(config.handle) || !["toward", "away"].includes(config.swing)) {
     throw new Error("Invalid handle position or opening direction");
   }
+  if (!MECHANISMS.includes(config.opening_mechanism)) throw new Error("Invalid opening mechanism");
   if (!STYLES.includes(config.door_style) || !WINDOWS.includes(config.side_windows) ||
       !["inside", "outside"].includes(config.view) || typeof config.frosted !== "boolean" ||
       typeof config.follow_sun !== "boolean") {
@@ -296,6 +300,7 @@ class EntranceEditor extends HTMLElement {
     const t = language(this._hass);
     // Let HA's ui_action selector display and reset its own default action.
     const data = { confirm: true, handle: DEFAULTS.handle, swing: DEFAULTS.swing,
+      opening_mechanism: DEFAULTS.opening_mechanism,
       door_style: DEFAULTS.door_style, view: DEFAULTS.view, side_windows: DEFAULTS.side_windows,
       follow_sun: DEFAULTS.follow_sun, frosted: false, other_handle: DEFAULTS.other_handle, handle_style: DEFAULTS.handle_style, cylinder: false,
       ...this._config, tap: tapFor(this._config),
@@ -389,6 +394,7 @@ class EntranceEditor extends HTMLElement {
               extra_options: [{ value: colorName, label: t[colorName], display_color: defaultColor }],
             } } },
             boxes("view", ["inside", "outside"]),
+            { ...boxes("opening_mechanism", MECHANISMS), visible: !!data.contact },
             { ...boxes("swing", ["toward", "away"]), visible: !!data.contact },
             boxes("side_windows", WINDOWS, { none: t.noWindows }),
             { name: "frosted", visible: data.side_windows !== "none", selector: { boolean: {} } },
@@ -540,25 +546,34 @@ const scene = `
     fill="none" stroke="var(--frame)" stroke-width="3"/>
 </svg>`;
 
-// One rigid panel pivots around the hinge. In the receding view the eye is
+// Fraction of the leaf width measured from the edge opposite the handle.
+const PIVOT_INSET = 0.20;
+
+// One rigid panel rotates around a fixed axis. In the receding view the eye is
 // above the threshold, so both edges converge. The approaching door keeps
 // its baseline projection to fit inside the illustration.
 function positionDoor(parts, fraction, config) {
   const { swing, handle_style: handle, cylinder, door_style: style } = config;
   const away = swing === "away";
-  const angle = fraction * (away ? -26 : 40) * Math.PI / 180;
+  const pivot = config.opening_mechanism === "pivot";
+  // Show both gaps on an inset pivot, including when the handle recedes.
+  const degrees = away && !pivot ? 26 : 40;
+  const angle = fraction * degrees * (away ? -1 : 1) * Math.PI / 180;
+  const pivotOffset = pivot && fraction > 0 ? 106 * PIVOT_INSET : 0;
   const c = Math.cos(angle), s = Math.sin(angle);
   const distance = away ? 570 : 2150, eye = away ? 52 : 200;
   const point = (u, y, z = 0) => {
-    const scale = distance / (distance - u * s - z * c);
-    return [100 + (-53 + u * c - z * s) * scale, eye + (y - eye) * scale];
+    const radius = u - pivotOffset;
+    const scale = distance / (distance - radius * s - z * c);
+    return [100 + (pivotOffset - 53 + radius * c - z * s) * scale, eye + (y - eye) * scale];
   };
   // Keep the illustrated hardware level and the same size throughout a swing.
   const mount = (u, y, z = 0) => [point(u, y, z)[0], y];
   const top = point(106, 10), bottom = point(106, 200);
   const back = away ? bottom : point(106, 200, -6);
   const receding = away && fraction > 0;
-  parts.face.setAttribute("d", "M47 200V10L" + top + "L" + bottom + (receding ? "Z" : ""));
+  const start = pivotOffset ? "M" + point(0,200) + "L" + point(0,10) : "M47 200V10";
+  parts.face.setAttribute("d", start + "L" + top + "L" + bottom + (receding ? "Z" : ""));
   parts.edge.setAttribute("d", away || fraction === 0 ? "" : "M" + top + "L" + point(106,10,-6) + "L" + back + "L" + bottom + "Z");
   const panes = doorPanes[style];
   if (panes || style === "classic" || style === "wood") {

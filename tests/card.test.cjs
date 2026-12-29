@@ -421,7 +421,7 @@ test("native editor changes options with capability and clears lock-only fields"
   const edit=props=>f.event(form,"value-changed",{value:{...form.data,...props}});
   let cfg;e.addEventListener("config-changed",e=>cfg=e.detail.config);
   assert.deepEqual(choices(),["contact","none"]);
-  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
+  assert.deepEqual(Array.from(section("appearance"),s=>s.name),["door_style","color","view","opening_mechanism","swing","side_windows","frosted","handle_style","handle","cylinder","follow_sun"]);
   assert.equal(section("appearance")[1].selector.ui_color.default_color,"anthracite");
   assert(!form.data.color);
   assert(!form.schema.some(s=>s.name==="button" && s.visible!==false));
@@ -439,6 +439,70 @@ test("native editor changes options with capability and clears lock-only fields"
   edit({color:"anthracite",handle:"right",swing:"toward",handle_style:"pull",cylinder:false});
   assert.deepEqual(Object.keys(cfg),["contact"]);
 });
+test("hinged is the default and pivot only affects the moving door",t=>{
+  const f=fixture(t);
+  const svg=()=>f.find("svg").outerHTML;
+  for(const door_style of ["modern","wood","classic","glass"]){
+    const base={...config,door_style};
+    f.card.setConfig(base);
+    f.update("off","unlocked");
+    const closed=svg();
+    f.update("on");
+    const hinged=svg();
+    f.card.setConfig({...base,opening_mechanism:"hinged"});
+    assert.equal(svg(),hinged);
+    f.card.setConfig({...base,opening_mechanism:"pivot"});
+    assert.notEqual(svg(),hinged);
+    f.update("off");
+    assert.equal(svg(),closed);
+    f.update("on");
+    f.card.setConfig(base);
+    assert.equal(svg(),hinged);
+  }
+  for(const bad of ["unknown",false,20,null,{}])
+    assert.throws(()=>f.card.setConfig({...config,opening_mechanism:bad}),/Invalid opening mechanism/);
+  assert.deepEqual(f.calls,[]);
+});
+
+test("pivot keeps a fixed axis one fifth of the way across the leaf during both swings",t=>{
+  for(const swing of ["away","toward"])for(const handle of ["left","right"]){
+    const f=fixture(t,{opening_mechanism:"pivot",swing,handle,side_windows:"left",door_style:"glass"});
+    f.w.matchMedia=()=>({matches:false});
+    const closed=f.face(), pane=()=>f.find("#glass-cut").getAttribute("d");
+    const glass=pane(), rail=f.find("#rail").getAttribute("transform");
+    const backdrop=f.find("#garden").outerHTML;
+    const axis=47+106*.2;
+    const check=()=>{
+      const coords=f.face().match(/-?[\d.]+/g).map(Number);
+      assert.equal(coords.length,8);
+      const [x0,,x1,y1,x2,y2,x3]=coords;
+      assert.equal(x0,x1);assert.equal(x2,x3);
+      assert(x1<axis && axis<x2);
+      // The top edge always crosses the rotation axis at its closed height.
+      const y=y1+(axis-x1)*(y2-y1)/(x2-x1);
+      assert(Math.abs(y-10)<1e-8);
+      assert(swing==="away"?y1<10 && y2>10:y1>10 && y2<10);
+      assert.equal(f.find("#garden").outerHTML,backdrop);
+      assert.equal(f.find("#assembly").getAttribute("transform"),f.find("#fittings").getAttribute("transform"));
+      return [x1,x2];
+    };
+    f.update("on","unlocked");
+    for(let i=0;i<30;i++){f.advance(16);check();}
+    f.update("off");f.advance(80);check();
+    f.update("on");f.advance(2500);
+    const [left,right]=check();
+    assert(left>47 && right<153 && left-47<153-right);
+    assert.notEqual(pane(),glass);
+    assert.notEqual(f.find("#rail").getAttribute("transform"),rail);
+    f.update("unavailable");
+    assert.equal(f.face(),closed);assert.equal(pane(),glass);
+    f.update("on");check();
+    f.update("off");f.advance(2500);
+    assert.equal(f.face(),closed);assert.equal(pane(),glass);
+    assert.deepEqual(f.calls,[]);
+  }
+});
+
 test("both swings and handle sides keep their pivot, scene and badge placement",t=>{
   const f=fixture(t);
   f.update("on","unlocked");
@@ -946,7 +1010,7 @@ test("appearance choices use HA select boxes, with a matching selection after ev
   const form=e.querySelector("ha-form");
   const section=name=>form.schema.find(s=>s.name===name).schema;
   const choices=()=>section("appearance").filter(s=>s.selector.select);
-  assert.deepEqual(Array.from(choices(),s=>s.name),["door_style","view","swing","side_windows","handle_style","handle"]);
+  assert.deepEqual(Array.from(choices(),s=>s.name),["door_style","view","opening_mechanism","swing","side_windows","handle_style","handle"]);
   assert.equal(section("interactions")[0].selector.select.mode,"dropdown");
   f.card.preview=true;
   e.addEventListener("config-changed",ev=>f.card.setConfig(ev.detail.config));
@@ -977,12 +1041,13 @@ test("preview renders all appearance combinations on the same card without sendi
   const classes=f.find("ha-card").classList, badge=f.find("ha-icon-button");
   const closed=f.face(), bool=[false,true];
   let total=0;
+  for(const opening_mechanism of ["hinged","pivot"])
   for(const view of ["inside","outside"])for(const swing of ["away","toward"])
   for(const handle of ["left","right"])for(const handle_style of ["pull","lever","knob"])
   for(const door_style of ["modern","wood","classic","glass"])for(const cylinder of bool)
   for(const side_windows of ["none","left","right","both"])
   for(const frosted of side_windows==="none"?[false]:bool)for(const follow_sun of bool){
-    f.card.setConfig({...config,view,swing,handle,handle_style,door_style,cylinder,side_windows,frosted,follow_sun});
+    f.card.setConfig({...config,view,opening_mechanism,swing,handle,handle_style,door_style,cylinder,side_windows,frosted,follow_sun});
     assert.equal(shown("windows"),side_windows!=="none");
     assert.equal(shown("frost"),frosted);
     assert.equal(parts.sidelights.hasAttribute("filter"),frosted);
@@ -1018,7 +1083,7 @@ test("preview renders all appearance combinations on the same card without sendi
       }
     }
   }
-  assert.equal(total,21504);
+  assert.equal(total,43008);
   assert.deepEqual(f.calls,[]);assert.deepEqual(f.actions,[]);
 });
 
