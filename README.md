@@ -73,7 +73,11 @@ A **grey badge with a question mark** means the lock state is uncertain. A faded
 
 ## Match your door
 
-Choose a **Door style** under **Appearance**. To recreate one of the four designs at the top, open its YAML example and replace the two entity IDs. The badge follows your lock automatically.
+These previews show [v0.4.4](https://github.com/thomasgregg/native-entrance-card/releases/tag/v0.4.4).
+
+<img src="docs/images/door-styles.webp" alt="Modern with two clear side windows, sage Classic with one frosted window, oak Wood viewed from outside, and blue Glass without side windows." width="100%">
+
+Choose a **Door style** under **Appearance**. To try one of these designs, open its YAML example below and replace the contact and lock entity IDs with your own.
 
 | Design and YAML | Door and windows | Hardware |
 | --- | --- | --- |
@@ -89,7 +93,9 @@ With a door contact configured, choose **Appearance → Opening mechanism**. Bot
 - **Hinged** (default) swings from the edge opposite the handle.
 - **Pivot** rotates around an axis 20% of the door width in from that edge. The handle side follows **Opening direction** while the short end swings the other way.
 
-<img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening toward and away from the viewer. The pivot door leaves a small gap on the side opposite the handle." width="100%">
+Both mechanisms show an open door at 32° from either side. The contact reports only open or closed, so the angle is illustrative.
+
+<img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening inward and outward as seen from inside. The pivot door leaves a small gap on the side opposite the handle." width="100%">
 
 For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot door example](examples/mechanisms/pivot.yaml). The offset is illustrative. A lock-only card stays still.
 
@@ -97,26 +103,32 @@ For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot d
 
 <img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The single side window moves from left to right and the lever changes to a pull." width="100%">
 
-Choose the side you are looking from. **Toward you** and **Away from you** describe the swing from that side. The door above opens into the house.
+Choose **Viewing side** first, then **Opening direction**. **Opens inward** means into the house. **Opens outward** means out of the house.
 
-| Viewing side | Opening direction | Handle position in this example |
+The YAML setting `swing` describes motion relative to the viewer. Changing the viewing side keeps that value, the hardware and the windows unchanged. The editor updates the direction label to match the new viewpoint.
+
+| Viewing side | Opens inward | Opens outward |
 | --- | --- | --- |
-| Inside | Toward you | Right |
-| Outside | Away from you | Left |
+| Inside | `swing: toward` | `swing: away` |
+| Outside | `swing: away` | `swing: toward` |
 
-Switching sides in the editor mirrors the handle and side windows, swaps the two handle styles and reverses the swing. When editing YAML directly, set these values together. The opening angle is illustrative. Clear the door color to restore the default for the selected style.
+The four previews show the same door opening into the house. To recreate both views, choose **Opens inward** for each. For the inside view, put the lever on the right and the window on the left. For the outside view, put the pull on the left and the window on the right.
+
+Older cards keep their saved appearance. The editor preserves the legacy `other_handle` value but no longer swaps it with `handle_style`. Clear the door color to restore the default for the selected style.
 
 ### Glass and side windows
 
-From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway, with warmer lighting at night. The view stays in place as the door swings. Only the glass has a subtle tint.
+From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway. The path and hallway floor share the same gray in daylight and a darker gray at night. The wall stays lighter than the floor. The view stays in place as the door swings. Only the glass has a subtle tint.
 
-Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear.
+Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear. If you hide the side windows, the editor remembers this setting for when you show them again.
+
+<img src="docs/images/side-windows.webp" alt="At night, clear and frosted side windows show the garden from inside and the hallway from outside. The glass in the open door stays clear." width="100%">
 
 ### Theme and daylight
 
 By default, the light theme shows daytime and the dark theme shows night. Turn on **Appearance → Follow the sun** (`follow_sun: true`) to let `sun.sun` control the scenery independently. You can keep a light dashboard after sunset or a dark dashboard during the day.
 
-<img src="docs/images/day-night.webp" alt="The same closed and locked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
+<img src="docs/images/day-night.webp" alt="The same open and unlocked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
 
 Until the first valid sun reading, the scenery follows the theme. If `sun.sun` later becomes unavailable, the card keeps the last known scenery.
 
@@ -155,7 +167,6 @@ view: outside
 swing: away
 handle: left
 handle_style: pull
-other_handle: lever
 ```
 
 ### Entities and layout
@@ -183,7 +194,6 @@ Set at least one of `contact` and `lock`. Use **Fit height to content** for auto
 | `frosted` | `true`, `false` for frosted side windows | `false` |
 | `handle` | `left`, `right` | `right` |
 | `handle_style` | `pull`, `lever`, `knob` on the visible side | `pull` |
-| `other_handle` | `pull`, `lever`, `knob` on the opposite side | `lever` |
 | `cylinder` | `true`, `false` to show the key cylinder | `false` |
 | `follow_sun` | `true`, `false` to use solar scenery | `false` |
 
