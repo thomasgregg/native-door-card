@@ -9,6 +9,8 @@ const root=require("node:path").resolve(process.argv[2]);
 const src=`
 import './components/ha-card';
 import './components/ha-alert';
+import './components/ha-adaptive-dialog';
+import './components/item/ha-list-item-button';
 import './components/ha-selector/ha-selector-select';
 import './components/ha-selector/ha-selector-boolean';
 import './components/ha-selector/ha-selector-condition';
@@ -63,7 +65,7 @@ w.eval(fs.readFileSync(require.resolve('../native-entrance-card.js'),'utf8'));
 const hass={language:'de',states:{'lock.test':{entity_id:'lock.test',attributes:{friendly_name:"Haustür"},state:'locked'},'binary_sensor.test':{state:'off'},'button.test':{state:'unknown'}},callService(...args){calls.push(args)},user:{id:"test"}};
 // Supply the same Lit contexts as the HA shell to the real condition picker.
 const i18n={translationMetadata:{translations:{de:{isRTL:false}}},language:'de',locale:{language:'de'},localize:key=>key,loadFragmentTranslation:async()=>{},loadBackendTranslation:async()=>{}};
-Object.assign(hass,i18n,{devices:{},areas:{},entities:{},config:{time_zone:"Europe/Berlin"}});
+Object.assign(hass,i18n,{auth:{},devices:{},areas:{},entities:{},config:{time_zone:"Europe/Berlin"}});
 const providers=new Map(Object.entries({
   internationalizationContext:i18n,configContext:hass,statesContext:hass.states,
   areasContext:{},devicesContext:{},entitiesContext:{},conditionDescriptionsContext:{},
@@ -483,10 +485,51 @@ const {view,neutral_conditions,...remaining}=configured;
 assert.deepEqual(snapshot(),remaining);
 editor.setConfig({contact:cfg.contact});
 await delay(40);
-assert.deepEqual(panels(),["appearance","interactions"]);
-assert(!section("advanced"));
+assert.deepEqual(panels(),["appearance","interactions","advanced"]);
+assert(section("advanced"));
 assert.equal(calls.length,4);
 console.log("HA native condition selector, nested event, unrelated edit and clearing OK");
 console.log("HA empty setup, lock-only controls, panel ordering and safe contact removal OK");
+// Exercise the real HA dialog, list rows, badge and native More Info event.
+w.HTMLElement.prototype.getAnimations=()=>[];
+w.HTMLElement.prototype.animate=()=>({finished:Promise.resolve(),cancel(){},addEventListener(){}});
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
+const batteryCard=d.createElement("entrance-card");
+batteryCard.setConfig(cfg);
+const batteryHass={...hass,states:{...hass.states},entities:{},formatEntityState:s=>s.state+" %"};
+for(const [field,level] of [["contact","12"],["lock","96"]]){
+  const id="sensor."+field;
+  batteryHass.entities[cfg[field]]={device_id:field};
+  batteryHass.entities[id]={device_id:field};
+  batteryHass.states[id]={entity_id:id,state:level,attributes:{device_class:"battery",unit_of_measurement:"%"}};
+}
+batteryCard.hass=batteryHass;d.body.append(batteryCard);await delay();
+const batteryButton=batteryCard.shadowRoot.querySelector("#batteryTarget ha-icon-button");
+assert(!batteryButton.parentElement.hidden);
+batteryButton.click();assert.equal(details.at(-1),"sensor.contact");
+batteryHass.states["sensor.lock"].state="16";batteryCard.hass=batteryHass;
+for(const mobile of [false,true]){
+  w.matchMedia=query=>({matches:mobile&&query.includes("max-width"),addEventListener(){},removeEventListener(){}});
+  batteryButton.click();await delay(60);
+  const chooser=batteryCard.shadowRoot.querySelector("ha-adaptive-dialog");
+  assert.equal(chooser.mode,mobile?"bottom-sheet":"dialog");
+  assert.equal(chooser.children.length,2);
+  assert.equal(chooser.firstElementChild.textContent,"12 %");
+  assert.equal(chooser.lastElementChild.textContent,"16 %");
+  const count=details.length;
+  chooser.lastElementChild.activate();await delay(30);
+  assert(!chooser.open);
+  // jsdom has no transition engine. Finish the Web Awesome hide animation.
+  if(chooser.isConnected){
+    const sheet=chooser.shadowRoot.querySelector(mobile?"ha-bottom-sheet":"ha-dialog");
+    sheet.shadowRoot.querySelector(mobile?"wa-drawer":"wa-dialog").dispatchEvent(new w.Event("wa-after-hide"));
+  }
+  assert(!chooser.isConnected);assert.equal(details.length,count+1);assert.equal(details.at(-1),"sensor.lock");
+}
+batteryHass.states["sensor.lock"].state="80";batteryHass.states["sensor.contact"].state="81";
+batteryCard.hass=batteryHass;assert(batteryButton.parentElement.hidden);
+assert.equal(calls.length,4);
+console.log("HA battery More Info, desktop dialog, mobile bottom sheet and recovery OK");
 w.close()
 })().catch(err=>{console.error(err);process.exit(1)});

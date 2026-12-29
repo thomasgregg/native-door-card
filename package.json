@@ -1,6 +1,6 @@
 {
   "name": "native-entrance-card",
-  "version": "1.0.0",
+  "version": "1.1.0-beta.1",
   "private": true,
   "scripts": {
     "test": "node --check native-entrance-card.js && node --test tests/*.test.cjs",
