@@ -1,5 +1,5 @@
 /**
- * Native Door Card · 2.1.1-beta.1
+ * Native Door Card · 2.1.1-beta.2
  * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -1006,7 +1006,8 @@ template.innerHTML = `
   .picture { --badge-dark:var(--ha-color-neutral-05,#141414); --badge-light:var(--ha-color-neutral-95,#f3f3f3) }
   #badgePalette { color:var(--badge-dark); background:var(--badge-light) }
   .door-badge { display:grid; place-items:center; box-sizing:border-box; border-radius:50%;
-    width:clamp(var(--ha-space-4),17cqi,var(--ha-space-12)); aspect-ratio:1;
+    --badge-min-size:var(--ha-space-7);
+    width:clamp(var(--badge-min-size),17cqi,var(--ha-space-12)); aspect-ratio:1;
     background:var(--status); color:var(--badge-dark);
     border:clamp(var(--ha-border-width-sm),1.5cqi,var(--ha-border-width-md)) solid var(--ha-card-background,var(--card-background-color));
     container-type:inline-size; line-height:0 }
@@ -1027,6 +1028,7 @@ template.innerHTML = `
     }
     #batteryTarget { --target-x:clamp(var(--inset),var(--badge-x),50cqi - var(--half)) }
     .door-badge {
+      --badge-min-size:var(--ha-space-4);
       --limit:calc(var(--half) - max(50%,var(--ha-space-2) + var(--ha-border-width-md)));
       transform:translate(
         clamp(-1 * var(--limit),var(--badge-x) - var(--target-x),var(--limit)),

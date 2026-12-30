@@ -1464,7 +1464,7 @@ test("opening labels describe the physical direction while preserving viewer-rel
   assert.equal(f.calls.length,0);
 });
 
-test("lock and battery circles scale with the picture even in compact layouts",t=>{
+test("only compact layouts lower the minimum size of both badge circles",t=>{
   const f=fixture(t);
   const styles=f.find("style").textContent;
   for(const id of ["#badge","#batteryBadge"]) {
@@ -1477,7 +1477,14 @@ test("lock and battery circles scale with the picture even in compact layouts",t
   const widths=[...sheet.cssRules].flatMap(rule=>[rule,...(rule.cssRules ?? [])])
     .filter(rule=>rule.selectorText===".door-badge" && rule.style.width);
   assert.equal(widths.length,1);
-  assert.equal(widths[0].style.width.replaceAll(" ",""),"clamp(var(--ha-space-4),17cqi,var(--ha-space-12))");
+  assert.equal(widths[0].style.width.replaceAll(" ",""),"clamp(var(--badge-min-size),17cqi,var(--ha-space-12))");
+  assert.equal(widths[0].style.getPropertyValue("--badge-min-size"),"var(--ha-space-7)");
+  const overrides=[...sheet.cssRules].filter(rule=>rule instanceof f.w.CSSContainerRule &&
+    rule.cssText.includes("--badge-min-size:"));
+  assert.equal(overrides.length,1);
+  assert.match(overrides[0].conditionText,/door-card .*width < 8\.25rem.* or .*height < 5rem/);
+  const compact=[...overrides[0].cssRules].find(rule=>rule.selectorText===".door-badge");
+  assert.equal(compact.style.getPropertyValue("--badge-min-size"),"var(--ha-space-4)");
   assert.match(widths[0].style.border,/cqi/);
 });
 
