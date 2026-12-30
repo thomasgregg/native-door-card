@@ -6,19 +6,15 @@
 [![Tests](https://github.com/thomasgregg/native-door-card/actions/workflows/test.yml/badge.svg)](https://github.com/thomasgregg/native-door-card/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-<img src="docs/images/entrance.gif" alt="Inside and outside views of the same door as its style, windows, color and daylight change. The door unlocks, opens, closes and locks again. In the editor, selecting Always adds an amber battery badge beside the green lock. Switching back to Only when low hides the battery badge." width="100%">
+<img src="docs/images/entrance.gif" alt="Native Door Card showing door movement, lock status, battery monitoring and visual editor options." width="100%">
 
 </div>
 
-**A closed door can still be unlocked.** Native Door Card shows both states on your Home Assistant dashboard. The door follows the contact sensor, the padlock shows the lock state, and a separate battery badge tells you when either device needs attention.
-
-Start with a contact sensor, a smart lock or both. With both connected, you can lock a closed door from the padlock badge. If your lock supports latch release or has an unlatch button, you can also tap the door to let someone in. Home Assistant asks for confirmation by default.
-
-Choose the door style, windows, handle and opening direction in the visual editor. The preview updates as you make changes. No YAML required.
+See whether your door is open or closed, check the lock and spot low batteries on your Home Assistant dashboard. Set up a door contact, a smart lock or both in the visual editor. No YAML required.
 
 <div align="center">
 
-[Setup](#set-up-your-door) · [Batteries](#batteries) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Layout and themes](#layout-and-themes) · [Actions](#interactions) · [YAML](#yaml-reference)
+[Setup](#set-up-your-door) · [Lock states](#lock-states) · [Interactions](#interactions) · [Batteries](#batteries) · [Appearance](#match-your-door) · [Layout and themes](#layout-and-themes) · [YAML](docs/configuration.md#yaml-reference)
 
 </div>
 
@@ -28,14 +24,12 @@ Choose the door style, windows, handle and opening direction in the visual edito
 
 [![Open Native Door Card in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=thomasgregg&repository=native-door-card&category=plugin)
 
-Open the link as a Home Assistant administrator. If prompted, connect GitHub and add the repository as a **Dashboard** plugin. Install **Native Door Card** and reload your dashboard.
-
-You can also go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-door-card`.
+Install **Native Door Card** from the Marketplace and reload your dashboard. To add it manually, go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-door-card`.
 
 <details>
-<summary>Manual installation</summary>
+<summary>Install without the Marketplace</summary>
 
-Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/latest/download/native-door-card.js) and copy it to `/config/www/native-door-card.js`. Under **Settings → Dashboards → Resources**, register `/local/native-door-card.js?v=2.1.0` as a JavaScript module. Change the version in the URL when you update the file.
+Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/releases/latest/download/native-door-card.js) to `/config/www/`. Under **Settings → Dashboards → Resources**, add `/local/native-door-card.js` as a JavaScript module and reload the dashboard.
 
 </details>
 
@@ -43,48 +37,56 @@ Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/r
 
 ## Set up your door
 
-Edit a dashboard and choose **Add card**.
+Edit your dashboard and choose **Add card**. Search for **Native Door Card** under **By card**, or select a door contact or lock under **By entity** and choose the card from the suggestions.
 
-- **By card** — Search for **Native Door Card**. The preview uses an available door contact, opening sensor or lock, preferring entities you haven’t used on this dashboard. You can change the selection in the editor.
-- **By entity** — Choose a door contact, opening sensor or lock, then select **Native Door Card** from the community suggestions.
+| Select | What the card shows |
+| --- | --- |
+| [Door contact](examples/contact.yaml) | The door moves when the contact reports open or closed. |
+| [Lock](examples/lock-only.yaml) | The padlock shows the lock state. The door stays still. |
+| [Both](examples/lock.yaml) | The door and padlock update independently. You can also enable locking and latch release. |
 
-Both paths start with a single entity when available. Tap the door on your dashboard to open **More Info**. To show both door position and lock status, select **Door contact** and **Lock** in the editor. Unlatching is always opt-in.
+Choose your entities, check the preview and select **Save**. This example shows all four editor panels side by side for reference. The available options depend on your devices.
 
-Home Assistant’s picker puts related entities first. Look for door and opening sensors, locks on the contact’s device and buttons on the lock’s device. You can still search the full list and choose a different entity. Check what each button does before selecting it. Changing the lock in the editor clears the previous unlatch button and its confirmation preference.
+![Visual editor guide with door contact and lock selectors, interactions, batteries, lock badge conditions and all appearance settings expanded.](docs/images/editor.webp)
 
-<details>
-<summary>See the visual editor</summary>
+## Lock states
 
-Under **Appearance**, choose a style and switch between inside and outside views. Select a contact to see the hinge and opening options.
+<img src="docs/images/lock-states.webp" alt="The same door in the light theme, closed and locked, closed and unlocked, open and unlocked, then closed with the lock unavailable." width="100%">
 
-<img src="https://github.com/user-attachments/assets/c9941ef9-d3f2-48ad-aa63-ffd08052e95f" alt="Home Assistant Appearance editor showing the four door styles, door color, viewing side, mechanism and opening direction." width="374">
+| Badge | State | Meaning |
+| :---: | --- | --- |
+| ![Locked](docs/images/badges/locked.svg) | Locked | The lock is engaged. |
+| ![Unlocked](docs/images/badges/unlocked.svg) | Unlocked or open | The lock is disengaged. Check the door drawing for the contact state. |
+| ![Moving](docs/images/badges/moving.svg) | Locking, unlocking or opening | The mechanism is moving. |
+| ![Waiting](docs/images/badges/waiting.svg) | Waiting | A lock request is pending or the contact reports open while the lock reports locked. |
+| ![Warning](docs/images/badges/warning.svg) | Conflicting readings | The door has reported open and locked for three seconds. Check both devices. |
+| ![Jammed](docs/images/badges/jammed.svg) | Jammed | Check the lock mechanism. |
+| ![Unknown](docs/images/badges/unknown.svg) | Unknown or unavailable | Home Assistant has no current lock state. A faded door indicates a missing contact reading. |
 
-</details>
+Prefer a gray padlock when someone is home? Add a condition under **Lock badge**. Only the unlocked color changes. [See condition examples](docs/configuration.md#when-an-unlocked-door-is-expected).
 
-| Setup | What you see | Default tap on the door |
-| --- | --- | --- |
-| [Contact only](examples/contact.yaml) | A moving door without a lock badge | Contact details |
-| [Lock only](examples/lock-only.yaml) | A stationary door with a live badge | Lock details |
-| Contact and lock | Door position and lock state | Contact details |
-| [Contact, lock and unlatch button](examples/front-door.yaml) | Door position and lock state | Ask to open the closed door |
+## Interactions
 
-For a contact, choose a binary sensor that reports `on` when open and `off` when closed. A stationary door without a contact gives no information about its physical position.
+Tapping the door or padlock normally opens **More info**. With both entities selected, choose how each tap works under **Interactions**.
+
+| Setting | What happens |
+| --- | --- |
+| **Tap the lock badge → Lock door** | Locks a closed, unlocked door. Tapping again never unlocks it. |
+| **Tap a closed door → Open door** | Releases the latch through a [compatible lock](examples/lock.yaml) or an [unlatch button](examples/front-door.yaml). Home Assistant asks for confirmation by default. |
+
+**Turning off confirmation lets one tap open the door.** For locks that require a PIN, use Home Assistant’s lock controls. [How opening and locking work](docs/configuration.md#interactions)
 
 ## Batteries
 
-The upper-left badge tracks the door contact and lock batteries. Choose **Batteries → Show battery badge** in the editor.
+The card detects batteries on the contact and lock devices. Under **Batteries**, select a different sensor to override detection or clear the field to restore it.
 
-| Setting | What you see |
+| Show battery badge | Upper-left corner |
 | --- | --- |
-| **Only when low** (default) | A warning when either battery is low. The device’s low-battery signal takes priority. If missing or unavailable, the threshold is **20% or less**. |
-| **Always** | The lowest charge among detected batteries. Device warnings take priority. |
-| **Never** | No badge. The editor keeps your sensor choices. |
+| **Only when low** (default) | ![Warning](docs/images/badges/battery-warning.svg) Appears when a device reports low battery. Without a usable warning signal, the threshold is 20% or less. |
+| **Always** | Shows the lowest charge. Device warnings take priority. |
+| **Never** | Hides the badge and keeps your sensor choices. |
 
-Tap the badge on the dashboard to open **More info**. If two batteries match the setting, choose one from the dialog or the bottom sheet on mobile. The editor preview is display-only.
-
-### Battery colors
-
-**Always** uses Home Assistant’s percentage thresholds. The examples use the default light theme. Custom themes can change the colors.
+**Always** uses Home Assistant’s battery thresholds. Themes can change the colors.
 
 | Badge | Reading | Default color |
 | :---: | --- | --- |
@@ -94,113 +96,29 @@ Tap the badge on the dashboard to open **More info**. If two batteries match the
 | ![Device warning](docs/images/badges/battery-alert.svg) | Device reports low battery, even above 20% | Red |
 | ![Normal status](docs/images/badges/battery-neutral.svg) | Device reports no warning and supplies no percentage | Gray |
 | ![Unknown battery](docs/images/badges/battery-unknown.svg) | All detected readings are unknown or unavailable | Gray |
-| ![Battery warning](docs/images/badges/battery-warning.svg) | **Only when low** mode, either battery low | Theme warning color (amber) |
 
-### Battery sensors
-
-The editor fills **Door contact battery** and **Lock battery** automatically. If several sensors match or the battery belongs to another device, select a sensor manually. Clear the field to restore automatic detection. A shared sensor appears only once.
-
-## Lock states
-
-<img src="docs/images/lock-states.webp" alt="The same door in the light theme, closed and locked, closed and unlocked, open and unlocked, then closed with the lock unavailable." width="100%">
-
-The examples use Home Assistant’s default light theme. Your theme and entity icons may differ.
-
-| Badge | Lock state | What it means |
-| :---: | --- | --- |
-| ![Green padlock](docs/images/badges/locked.svg) | `locked` | The lock reports locked. Check the door drawing separately. |
-| ![Red open padlock](docs/images/badges/unlocked.svg) | `unlocked` | The lock is unlocked. The latch may still hold the door shut. |
-| ![Orange clock](docs/images/badges/moving.svg) | `locking` | The lock is engaging. |
-| ![Orange clock](docs/images/badges/moving.svg) | `unlocking` | The lock is disengaging. |
-| ![Orange clock](docs/images/badges/moving.svg) | `opening` | The lock is releasing the latch. |
-| ![Red open padlock](docs/images/badges/unlocked.svg) | `open` | The lock reports open. Only the contact can confirm that the door has swung open. |
-| ![Red alert](docs/images/badges/jammed.svg) | `jammed` | The lock reports a jam. Check the mechanism. |
-| ![Grey question mark](docs/images/badges/unknown.svg) | `unknown` | Home Assistant has no definite lock state yet. |
-| ![Grey question mark](docs/images/badges/unknown.svg) | `unavailable` | The lock is unavailable or the configured entity is missing. The normal icon returns on recovery. |
-
-### When an unlocked door is expected
-
-With a lock selected, expand **Lock badge**. Under **Show the unlocked badge in gray when**, choose **Add condition**. The open padlock stays visible. Only its background changes to the theme's inactive color while the lock reports `unlocked`.
-
-- Choose a time, entity state or group to build a rule visually.
-- Choose **Template** to write and test a Jinja expression in Home Assistant's code editor.
-- On an existing condition, open **⋮ → Edit in YAML** to edit that condition. **Show code editor** at the bottom of the card editor opens the entire card's YAML.
-
-Separate conditions must all match. To match **either** of two conditions, add an **Or** group and place both inside it. For example, this rule uses gray when someone is home or between 06:00 and 22:00, even if everyone is out.
-
-```yaml
-neutral_conditions:
-  - condition: or
-    conditions:
-      - condition: numeric_state
-        entity_id: zone.home
-        above: 0
-      - condition: time
-        after: "06:00:00"
-        before: "22:00:00"
-```
-
-For the same rule with a **Template** condition, enter `{{ states('zone.home') | int(0) > 0 or 6 <= now().hour < 22 }}`.
-
-No conditions are set by default. The regular unlocked color stays in use while Home Assistant is disconnected, waiting for a result or reporting an error. Empty or disabled-only groups also keep the regular color. The conditions do not affect other lock states, warnings, gestures or confirmations.
-
-### When the badge changes temporarily
-
-| Badge | When it appears |
-| :---: | --- |
-| ![Grey clock](docs/images/badges/waiting.svg) | You tapped **Lock door** and the card is waiting for the lock to respond, or the contact reports open while the lock reports locked. |
-| ![Warning](docs/images/badges/warning.svg) | The contact has reported open and the lock has reported locked together for three seconds. Check both the door and the lock. |
-
-A **grey badge with a question mark** means the lock state is uncertain. A faded **door** means the contact state is uncertain. If the dashboard loses its connection to Home Assistant, the card keeps the last image, blocks actions and discards pending confirmations.
+Tap the badge for **More info**. If both batteries qualify, choose which one to inspect.
 
 ## Match your door
 
 <img src="docs/images/door-styles.webp" alt="Modern with two clear side windows, sage Classic with one frosted window, oak Wood viewed from outside, and blue Glass without side windows." width="100%">
 
-Choose a **Door style** under **Appearance**. Clear **Door color** to restore the default for that style. To try one of these designs, open its YAML example below and replace the contact and lock entity IDs with your own.
-
-| Design and YAML | Door and windows | Hardware |
-| --- | --- | --- |
-| [Modern](examples/styles/modern.yaml) | Anthracite, clear windows on both sides | Lever on the right |
-| [Classic](examples/styles/classic.yaml) | Sage `#83a695`, frosted window on the right | Lever on the left, key cylinder |
-| [Wood](examples/styles/wood.yaml) | Natural oak, two side windows seen from outside | Knob on the right, key cylinder |
-| [Glass](examples/styles/glass.yaml) | Blue `#2d5267`, glazed door without side windows | Lever on the left |
-
-### Opening mechanism
-
-With a door contact configured, choose **Appearance → Opening mechanism**. Both options work with all four door styles.
-
-- **Hinged** (default) swings from the edge opposite the handle.
-- **Pivot** rotates around an axis 20% of the door width in from that edge. The handle side follows **Opening direction** while the short end swings the other way.
-
-Both mechanisms show an open door at 32° from either side. The contact reports only open or closed, so the angle is illustrative.
+Choose a style in **Appearance**, then adjust the color, windows and hardware. Start with a [Modern](examples/styles/modern.yaml), [Classic](examples/styles/classic.yaml), [Wood](examples/styles/wood.yaml) or [Glass](examples/styles/glass.yaml) example.
 
 <img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening inward and outward as seen from inside. The pivot door leaves a small gap on the side opposite the handle." width="100%">
 
-For YAML, add `opening_mechanism: pivot` to an existing card or use the [pivot door example](examples/mechanisms/pivot.yaml). The offset is illustrative. A lock-only card stays still.
+A **hinged** door swings from its edge. A [**pivot** door](examples/mechanisms/pivot.yaml) rotates around an inset axis. Choose **Viewing side** before setting **Opening direction**.
 
-### Viewing side and opening direction
+<details>
+<summary>Compare inside and outside views, clear and frosted windows</summary>
 
 <img src="docs/images/viewing-sides.webp" alt="The same glass door viewed from inside and outside, closed and open. The inside view shows a lever on the right and a window on the left. The outside view shows a pull on the left and a window on the right." width="100%">
 
-Choose **Viewing side** first, then **Opening direction**. **Opens inward** means into the house. **Opens outward** means out of the house.
-
-The YAML setting `swing` describes motion relative to the viewer. Changing the viewing side keeps that value, the hardware and the windows unchanged. The editor updates the direction label to match the new viewpoint.
-
-| Viewing side | Opens inward | Opens outward |
-| --- | --- | --- |
-| Inside | `swing: toward` | `swing: away` |
-| Outside | `swing: away` | `swing: toward` |
-
-The four previews show the same door opening into the house. To recreate both views, choose **Opens inward** for each. For the inside view, put the lever on the right and the window on the left. For the outside view, put the pull on the left and the window on the right.
-
-### Glass and side windows
-
-From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway. The path and hallway floor share the same gray in daylight and a darker gray at night. The wall stays lighter than the floor. The view stays in place as the door swings. Only the glass has a subtle tint.
-
-Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside the door. The glass in the door stays clear. If you hide the side windows, the editor remembers this setting for when you show them again.
+**Frosted side windows** blur the view beside the door. The glass in the door stays clear.
 
 <img src="docs/images/side-windows.webp" alt="In daylight, clear and frosted side windows show the garden from inside and the hallway from outside. The glass in the open door stays clear." width="100%">
+
+</details>
 
 ## Layout and themes
 
@@ -210,120 +128,11 @@ Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside th
 | Badge colors | Home Assistant’s state colors | Choose a theme to change the palette. Each badge uses the light or dark icon color with better contrast. |
 | Day and night | Day in light mode, night in dark mode | Enable **Appearance → Follow the sun** to switch the scenery at sunrise and sunset independently of the theme. |
 
-Both badges scale with the door and keep separate tap targets, even on a single row.
-
 <img src="docs/images/day-night.webp" alt="The same open and unlocked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
 
-With **Follow the sun** enabled, the scenery follows the theme until the first valid sun reading. If `sun.sun` later becomes unavailable, the card keeps the last known scenery.
+## Reference
 
-## Interactions
-
-### Open a closed door
-
-Select both entities, then choose **Interactions → Tap a closed door → Open door**. The door must report closed and the lock must report `locked` or `unlocked`.
-
-- A [compatible lock](examples/lock.yaml) uses `lock.open` to release the latch.
-- If the lock lacks that feature, select an **Unlatch button**. The card uses `button.press`. To override a compatible lock, add `button` in YAML first. You can then change or clear it in the editor.
-- A configured button takes priority. If it becomes unavailable, opening waits for it to return. The card never switches openers after a failure or substitutes `lock.unlock`.
-- If the lock requires a code, Home Assistant handles code entry in the lock controls, even with a button configured. The card stores no PIN.
-
-**Confirmation is on by default.** Turning it off allows a single tap to open the door. Changing the opener in the editor restores confirmation. A confirmation expires after one minute. The card rechecks the states before acting.
-
-### Lock from the badge
-
-Choose **Interactions → Tap the lock badge → Lock door**. A single tap sends `lock.lock` only when the door is closed and the lock is unlocked. Tapping again never unlocks it. Hold the badge for lock details. For locks that require a code, use Home Assistant’s lock controls.
-
-Removing the contact in the editor clears direct opening and one-tap locking. A temporary contact outage preserves the settings but blocks both commands. Starting a lock command cancels pending opening confirmations for that lock. The card ignores repeated commands while a request is pending and for five seconds after success. This protection applies to cards sharing the same lock or button in one browser connection.
-
-## YAML reference
-
-Replace the example IDs with your own. This example asks before opening a compatible lock and lets you lock from the badge.
-
-```yaml
-type: custom:native-door-card
-contact: binary_sensor.front_door_contact
-lock: lock.front_door
-tap: open
-confirm: true
-badge_action:
-  action: lock
-view: outside
-swing: away
-handle: left
-handle_style: pull
-```
-
-### Entities and layout
-
-| Key | Value | Default |
-| --- | --- | --- |
-| `type` | `custom:native-door-card` | Required |
-| `contact` | `binary_sensor.*` | Omit for lock only |
-| `lock` | `lock.*` | Omit for contact only |
-| `button` | `button.*` for releasing the latch | No override |
-| `battery_badge` | Show the battery badge when `low`, `always` or `never` | `low` |
-| `contact_battery` | Battery percentage sensor or low-battery binary sensor for the door contact | Same device |
-| `lock_battery` | Battery percentage sensor or low-battery binary sensor for the lock | Same device |
-| `grid_options` | Home Assistant Sections layout | `columns: 6`, `rows: auto` |
-
-Set at least one of `contact` and `lock`. Use **Fit height to content** for automatic height. With fixed rows, the drawing scales to fit.
-
-### Appearance
-
-| Key | Values | Default |
-| --- | --- | --- |
-| `door_style` | `modern`, `classic`, `wood`, `glass` | `modern` |
-| `color` | Home Assistant color such as `blue-grey` or quoted hex such as `"#33685a"` | Anthracite, natural oak for `wood` |
-| `view` | `inside`, `outside` | `inside` |
-| `opening_mechanism` | `hinged`, `pivot` | `hinged` |
-| `swing` | `toward`, `away` | `toward` |
-| `side_windows` | `none`, `left`, `right`, `both` | `both` |
-| `frosted` | `true`, `false` for frosted side windows | `false` |
-| `handle` | `left`, `right` | `right` |
-| `handle_style` | `pull`, `lever`, `knob` on the visible side | `pull` |
-| `neutral_conditions` | List of [Home Assistant conditions](https://www.home-assistant.io/docs/scripts/conditions/) for the unlocked badge | None |
-| `cylinder` | `true`, `false` to show the key cylinder | `false` |
-| `follow_sun` | `true`, `false` to use solar scenery | `false` |
-
-### Tap and hold actions
-
-| Key | Meaning | Default |
-| --- | --- | --- |
-| `tap` | Tap a closed door. Choose `contact`, `lock`, `open` or `none`. | `contact` with a contact, `lock` with a lock alone, `open` with all three entities |
-| `confirm` | Ask before opening. Accepts `true` or `false`. | `true` |
-| `open_action` | Tap a door that is already open | Contact details |
-| `hold_action` | Hold the door | Contact details, or lock details without a contact |
-| `badge_action` | Tap the badge. Also accepts `action: lock` with both entities. | Lock details |
-| `badge_hold_action` | Hold the badge when its tap action is `lock` | Lock details |
-
-**`tap: lock` opens the lock details.** To send a locking command, set `badge_action` to `{action: lock}`. The `open_action` field controls a tap on an already open door. Use `tap: open` to release the latch.
-
-The four `*_action` fields take an object with `action: more-info`, `action: navigate` or `action: none`. For navigation, supply `navigation_path`. The example below keeps the closed door informational, disables tapping an open door and navigates when you hold the door. Replace the path with one of your dashboard views.
-
-```yaml
-type: custom:native-door-card
-contact: binary_sensor.front_door_contact
-lock: lock.front_door
-tap: contact
-open_action:
-  action: none
-hold_action:
-  action: navigate
-  navigation_path: /lovelace/security
-```
-
-## Troubleshooting
-
-- **Card missing after installation?** Reload the dashboard and check that the JavaScript module appears only once under **Settings → Dashboards → Resources**. If you manage resources in YAML, use the URL shown by the installer.
-- **The lock badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
-- **No battery badge?** Try **Batteries → Show battery badge → Always**. If the fields are empty, choose a battery percentage sensor or a low-battery binary sensor. Without a matching sensor the badge stays hidden.
-- **Cannot release the latch?** Check the contact and lock states, then verify that the lock supports `lock.open` or select an unlatch button. If a PIN is required, use the Home Assistant lock controls.
-
-If the problem continues, [open an issue](https://github.com/thomasgregg/native-door-card/issues/new) with your Home Assistant and card versions, steps to reproduce and a configuration with private details removed.
-
-## Development
-
-Use Node.js 24.15 or a later 24.x release. Run `npm ci` and `npm test`. To test the actual Home Assistant form, gesture handling and icons in a simulated DOM, run `npm run test:frontend -- /path/to/frontend` with a local frontend checkout and its dependencies installed. These tests use simulated entities and never operate a real lock.
+[YAML options](docs/configuration.md#yaml-reference) · [Troubleshooting](docs/configuration.md#troubleshooting) · [Development](docs/configuration.md#development) · [Report an issue](https://github.com/thomasgregg/native-door-card/issues/new)
 
 ## Credits
 
