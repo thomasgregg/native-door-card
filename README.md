@@ -37,20 +37,45 @@ Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/r
 
 ## Set up your door
 
-Edit your dashboard and choose **Add card**. Search for **Native Door Card** under **By card**, or select a door contact or lock under **By entity** and choose the card from the suggestions.
+Choose **Add card → By card → Native Door Card**, or select a contact or lock under **By entity**. In the visual editor, choose a [door contact](examples/contact.yaml) for door movement, a [lock](examples/lock-only.yaml) for the padlock badge or [both](examples/lock.yaml). Check the live preview, then select **Save**.
 
-| Select | What the card shows |
-| --- | --- |
-| [Door contact](examples/contact.yaml) | The door moves when the contact reports open or closed. |
-| [Lock](examples/lock-only.yaml) | The padlock shows the lock state. The door stays still. |
-| [Both](examples/lock.yaml) | The door and padlock update independently. You can also enable locking and latch release. |
-
-Choose your entities, check the preview and select **Save**. The available options depend on your devices.
+<p align="center">
+  <img src="docs/images/editor/overview.webp" width="640" alt="Visual editor overview with a front door contact, lock and four collapsed settings panels beside the closed, locked door preview.">
+</p>
 
 <details>
-<summary>Select the door contact and lock</summary>
+<summary><strong>Appearance</strong> · Door style, opening direction and hardware</summary>
 
-<img src="docs/images/editor/entities.webp" width="400" alt="Door contact and lock selectors with the front door closed and locked.">
+Choose the viewing side first, then set the opening direction. The preview updates as you change the door, windows and handle.
+
+<img src="docs/images/editor/appearance.webp" width="680" alt="Appearance settings for door style, color, viewing side, mechanism, swing direction, side windows, hardware and daylight.">
+
+</details>
+
+<details>
+<summary><strong>Interactions</strong> · Taps, holds and opening confirmation</summary>
+
+Choose separate actions for the door and the lock badge. This example asks for confirmation before releasing the latch.
+
+<img src="docs/images/editor/interactions.webp" width="380" alt="Interactions with an unlatch button, opening confirmation enabled and one-tap locking.">
+
+</details>
+
+<details>
+<summary><strong>Batteries</strong> · Sensors and badge visibility</summary>
+
+Check the detected sensors and choose whether the badge appears only when low, always or never.
+
+<img src="docs/images/editor/batteries.webp" width="380" alt="Battery settings with Only when low selected and both battery sensors detected.">
+
+</details>
+
+<details>
+<summary><strong>Lock badge</strong> · When to show an unlocked door in gray</summary>
+
+Add a condition for times when you expect the door to be unlocked, such as when someone is home.
+
+<img src="docs/images/editor/lock-badge.webp" width="380" alt="Lock badge settings with Add condition for the unlocked state.">
 
 </details>
 
@@ -70,13 +95,6 @@ Choose your entities, check the preview and select **Save**. The available optio
 
 Prefer a gray padlock when someone is home? Add a condition under **Lock badge**. Only the unlocked color changes. [See condition examples](docs/configuration.md#when-an-unlocked-door-is-expected).
 
-<details>
-<summary>Set conditions for a gray unlocked badge</summary>
-
-<img src="docs/images/editor/lock-badge.webp" width="400" alt="Lock badge settings with Add condition for the unlocked state.">
-
-</details>
-
 ## Interactions
 
 Tapping the door or padlock normally opens **More info**. With both entities selected, choose how each tap works under **Interactions**.
@@ -87,13 +105,6 @@ Tapping the door or padlock normally opens **More info**. With both entities sel
 | **Tap a closed door → Open door** | Releases the latch through a [compatible lock](examples/lock.yaml) or an [unlatch button](examples/front-door.yaml). Home Assistant asks for confirmation by default. |
 
 **Turning off confirmation lets one tap open the door.** For locks that require a PIN, use Home Assistant’s lock controls. [How opening and locking work](docs/configuration.md#interactions)
-
-<details>
-<summary>Configure taps, holds and opening confirmation</summary>
-
-<img src="docs/images/editor/interactions.webp" width="400" alt="Interactions with an unlatch button, opening confirmation enabled and one-tap locking.">
-
-</details>
 
 ## Batteries
 
@@ -118,43 +129,15 @@ The card detects batteries on the contact and lock devices. Under **Batteries**,
 
 Tap the badge for **More info**. If both batteries qualify, choose which one to inspect.
 
-<details>
-<summary>Choose battery sensors and badge visibility</summary>
-
-<img src="docs/images/editor/batteries.webp" width="400" alt="Battery settings with Only when low selected and both battery sensors detected.">
-
-</details>
-
 ## Match your door
 
 <img src="docs/images/door-styles.webp" alt="Modern with two clear side windows, sage Classic with one frosted window, oak Wood viewed from outside, and blue Glass without side windows." width="100%">
 
 Choose a style in **Appearance**, then adjust the color, windows and hardware. Start with a [Modern](examples/styles/modern.yaml), [Classic](examples/styles/classic.yaml), [Wood](examples/styles/wood.yaml) or [Glass](examples/styles/glass.yaml) example.
 
-<details>
-<summary>Choose a door style and color</summary>
-
-<img src="docs/images/editor/style.webp" width="400" alt="Modern, Classic, Wood and Glass styles with the Anthracite color selected.">
-
-</details>
-
 <img src="docs/images/mechanisms.webp" alt="Hinged and pivot doors opening inward and outward as seen from inside. The pivot door leaves a small gap on the side opposite the handle." width="100%">
 
 A **hinged** door swings from its edge. A [**pivot** door](examples/mechanisms/pivot.yaml) rotates around an inset axis. Choose **Viewing side** before setting **Opening direction**.
-
-<details>
-<summary>Set the viewing side, mechanism and opening direction</summary>
-
-<img src="docs/images/editor/opening.webp" width="400" alt="Inside and outside views, hinged and pivot mechanisms, and inward and outward opening directions.">
-
-</details>
-
-<details>
-<summary>Adjust side windows, hardware and daylight</summary>
-
-<img src="docs/images/editor/hardware.webp" width="400" alt="Side windows, frosted glass, handle style and position, key cylinder and Follow the sun settings.">
-
-</details>
 
 <details>
 <summary>Compare inside and outside views, clear and frosted windows</summary>
