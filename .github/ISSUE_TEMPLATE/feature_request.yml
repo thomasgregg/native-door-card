@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement to Native Door Card.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is public. Remove private details from any examples or screenshots.
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What would you like to do?
+      description: Describe your door setup and what the current card makes difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How should the card work?
+      description: A dashboard or editor example can help explain the idea.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried?
+      description: Share any existing settings or workarounds you use.

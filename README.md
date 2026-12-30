@@ -24,7 +24,7 @@ See whether your door is open or closed, check the lock and spot low batteries o
 
 [![Open Native Door Card in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=thomasgregg&repository=native-door-card&category=plugin)
 
-Install **Native Door Card** from the Marketplace and reload your dashboard. To add it manually, go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-door-card`.
+In **Settings → Marketplace**, search for **Native Door Card**, install it and reload your dashboard.
 
 <details>
 <summary>Install without the Marketplace</summary>
@@ -162,7 +162,7 @@ A **hinged** door swings from its edge. A [**pivot** door](examples/mechanisms/p
 
 ## Reference
 
-[YAML options](docs/configuration.md#yaml-reference) · [Troubleshooting](docs/configuration.md#troubleshooting) · [Development](docs/configuration.md#development) · [Report an issue](https://github.com/thomasgregg/native-door-card/issues/new)
+[YAML options](docs/configuration.md#yaml-reference) · [Troubleshooting](docs/configuration.md#troubleshooting) · [Development](docs/configuration.md#development) · [Report a bug or request a feature](https://github.com/thomasgregg/native-door-card/issues/new/choose)
 
 ## Credits
 

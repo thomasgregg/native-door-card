@@ -148,7 +148,7 @@ Changing the lock in the editor clears the previous unlatch button and its confi
 - **No battery badge?** Try **Batteries → Show battery badge → Always**. If the fields are empty, choose a battery percentage sensor or a low-battery binary sensor. Without a matching sensor the badge stays hidden.
 - **Cannot release the latch?** Check the contact and lock states, then verify that the lock supports `lock.open` or select an unlatch button. If a PIN is required, use the Home Assistant lock controls.
 
-If the problem continues, [open an issue](https://github.com/thomasgregg/native-door-card/issues/new) with your Home Assistant and card versions, steps to reproduce and a configuration with private details removed.
+If the problem continues, [report a bug](https://github.com/thomasgregg/native-door-card/issues/new?template=bug_report.yml) with your Home Assistant and card versions and steps to reproduce it. Remove private details from any configuration or screenshots you share.
 
 ## Development
 

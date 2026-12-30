@@ -1,5 +1,5 @@
 /**
- * Native Door Card · 2.1.0
+ * Native Door Card · 2.1.1
  * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -919,8 +919,7 @@ function applyAppearance(picture, parts, cfg) {
   if (frost) parts.sidelights.setAttribute("filter","url(#blur)");
   else parts.sidelights.removeAttribute("filter");
 
-  // An asymmetric frame moves the hinge, not the landscape. Keep the
-  // badge attached to the right edge even without side windows.
+  // Measure both frame anchors in picture units so they also work inside the buttons.
   const mid = cfg.mid = 100 + (Number(left) - Number(right))*19.8;
   const start = mid - (left ? 90 : 56.7);
   const end = mid + (right ? 90 : 56.7);
@@ -928,8 +927,8 @@ function applyAppearance(picture, parts, cfg) {
     parts[id].setAttribute("x", start - overlap);
     parts[id].setAttribute("width", end - start + 2*overlap);
   }
-  picture.style.setProperty("--badge-position", ((end-2)/2) + "%");
-  parts.batteryTarget.style.setProperty("--badge-position", ((start+2)/2) + "%");
+  picture.style.setProperty("--badge-position", ((end-2)/2) + "cqi");
+  parts.batteryTarget.style.setProperty("--badge-position", ((start+2)/2) + "cqi");
   const inset = "translate(" + (mid-90) + " 10) scale(.9)";
   parts["pane-cut"].setAttribute("d", (left ? paneLeft : "") + (right ? paneRight : ""));
   for (const id of ["pane-cut","opening-cut"]) parts[id].setAttribute("transform",inset);
@@ -999,13 +998,16 @@ template.innerHTML = `
   #door[tabindex] { cursor:pointer }
   #door:focus-visible { outline:var(--ha-border-width-md) solid var(--primary-color); outline-offset:calc(-1 * var(--ha-border-width-md)) }
   /* A disabled badge must never pass its tap through to the unlatch action. */
-  .badge-target { pointer-events:auto; position:absolute; left:var(--badge-position,94%); top:7%; transform:translate(-50%,-50%); display:flex }
+  .badge-target { pointer-events:auto; position:absolute; display:flex;
+    --badge-x:var(--badge-position,94cqi); --badge-y:7cqi;
+    left:var(--badge-x); top:var(--badge-y); transform:translate(-50%,-50%) }
   /* Scale both visible badges with the picture independently of the tap targets. */
   /* Let the browser resolve both theme colors, including nested variables. */
   .picture { --badge-dark:var(--ha-color-neutral-05,#141414); --badge-light:var(--ha-color-neutral-95,#f3f3f3) }
   #badgePalette { color:var(--badge-dark); background:var(--badge-light) }
   .door-badge { display:grid; place-items:center; box-sizing:border-box; border-radius:50%;
-    width:clamp(var(--ha-space-4),17cqi,var(--ha-space-12)); aspect-ratio:1;
+    --badge-min-size:var(--ha-space-7);
+    width:clamp(var(--badge-min-size),17cqi,var(--ha-space-12)); aspect-ratio:1;
     background:var(--status); color:var(--badge-dark);
     border:clamp(var(--ha-border-width-sm),1.5cqi,var(--ha-border-width-md)) solid var(--ha-card-background,var(--card-background-color));
     container-type:inline-size; line-height:0 }
@@ -1015,11 +1017,23 @@ template.innerHTML = `
   /* Keep the door visible in narrow cards and single rows. */
   @container door-card (width < 8.25rem) or (height < 5rem) {
     .card-content { padding:var(--ha-space-1) }
+    /* Keep each native button in its half. Offset only the circle back to
+       the frame, leaving room for its minimum size at rounded corners. */
     .badge-target {
-      top:calc(-1 * var(--ha-space-1)); left:auto; right:calc(-1 * var(--ha-space-1));
-      transform:none;
+      --half:calc(var(--ha-icon-button-size,48px) / 2);
+      --inset:calc(var(--half) - var(--ha-space-1));
+      --target-x:clamp(50cqi + var(--half),var(--badge-x),100cqi - var(--inset));
+      --target-y:max(var(--inset),var(--badge-y));
+      left:var(--target-x); top:var(--target-y)
     }
-    #batteryTarget { left:calc(-1 * var(--ha-space-1)); right:auto }
+    #batteryTarget { --target-x:clamp(var(--inset),var(--badge-x),50cqi - var(--half)) }
+    .door-badge {
+      --badge-min-size:var(--ha-space-4);
+      --limit:calc(var(--half) - max(50%,var(--ha-space-2) + var(--ha-border-width-md)));
+      transform:translate(
+        clamp(-1 * var(--limit),var(--badge-x) - var(--target-x),var(--limit)),
+        max(-1 * var(--limit),var(--badge-y) - var(--target-y)))
+    }
   }
   /* Size the native buttons against the picture, including on wide one-row
      cards. Each corner has half the square plus one spacing unit. */

@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a problem with the card, editor or installation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [troubleshooting guide](https://github.com/thomasgregg/native-door-card/blob/main/docs/configuration.md#troubleshooting) first.
+        This report is public. Remove names, addresses, access codes and other private details from text and screenshots.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the relevant card settings and entity states. No need to operate a real door.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and Native Door Card versions
+      description: Check Settings → About and Settings → Marketplace. If installation failed, include the version you tried to install.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Device and browser or Companion app
+      description: For layout problems, include the card size in columns and rows, and the theme.
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Card configuration
+      description: If relevant, paste only the card YAML with private details removed.
+      render: yaml
