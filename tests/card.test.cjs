@@ -1073,7 +1073,11 @@ test("all scenes retain the same door clearance, scene clipping and badge anchor
     const width={none:113.4,left:146.7,right:146.7,both:180}[side_windows];
     const x=Number(f.find("#inner").getAttribute("x"));
     near(Number(f.find("#inner").getAttribute("width")),width);
-    near(parseFloat(picture.style.getPropertyValue("--badge-position")),(x+width-2)/2);
+    for(const [element,anchor] of [[picture,x+width-2],[f.find("#batteryTarget"),x+2]]){
+      const position=element.style.getPropertyValue("--badge-position");
+      assert(position.endsWith("cqi"));
+      near(parseFloat(position),anchor/2);
+    }
     assert.equal(picture.classList.contains("outside"),view==="outside");
     assert.equal(visible("windows"),side_windows!=="none");
     assert.equal(visible("frost"),side_windows!=="none");
@@ -1467,8 +1471,7 @@ test("lock and battery circles scale with the picture even in compact layouts",t
     assert(f.find(id).matches(".picture .door-badge"));
     assert(f.find(id+" ha-state-icon"));
   }
-  // jsdom has no layout engine. Check that compact rules only resize the
-  // tap targets and cannot replace the shared picture-relative width.
+  // jsdom has no layout engine. Compact rules must preserve the shared width.
   const sheet=new f.w.CSSStyleSheet();
   sheet.replaceSync(styles);
   const widths=[...sheet.cssRules].flatMap(rule=>[rule,...(rule.cssRules ?? [])])
@@ -1476,6 +1479,21 @@ test("lock and battery circles scale with the picture even in compact layouts",t
   assert.equal(widths.length,1);
   assert.equal(widths[0].style.width.replaceAll(" ",""),"clamp(var(--ha-space-4),17cqi,var(--ha-space-12))");
   assert.match(widths[0].style.border,/cqi/);
+});
+
+test("compact buttons keep both circles aligned to the frame independently of the tap areas",t=>{
+  const f=fixture(t);
+  const sheet=new f.w.CSSStyleSheet();
+  sheet.replaceSync(f.find("style").textContent);
+  const compact=[...sheet.cssRules].find(rule=>rule.conditionText?.startsWith("door-card"));
+  const style=selector=>[...compact.cssRules].find(rule=>rule.selectorText===selector).style;
+  for(const selector of [".badge-target","#batteryTarget"]){
+    assert.match(style(selector).getPropertyValue("--target-x"),/var\(--badge-x\)/);
+  }
+  const offset=style(".door-badge").transform;
+  for(const axis of ["x","y"]){
+    assert(offset.includes(`var(--badge-${axis}) - var(--target-${axis})`));
+  }
 });
 
 test("all lock states share the inner badge sizing and the original HA button",t=>{
@@ -1487,7 +1505,7 @@ test("all lock states share the inner badge sizing and the original HA button",t
   // Only a narrow picture can override the native button dimensions.
   const sheet=new f.w.CSSStyleSheet();
   sheet.replaceSync(styles);
-  const overrides=[...sheet.cssRules].filter(rule=>rule.cssText.includes("--ha-icon-button-size"));
+  const overrides=[...sheet.cssRules].filter(rule=>rule.cssText.includes("--ha-icon-button-size:"));
   assert.equal(overrides.length,1);
   assert(overrides[0] instanceof f.w.CSSContainerRule);
   assert.match(overrides[0].conditionText,/width </);
@@ -1886,7 +1904,7 @@ test("a shared device opens one More Info and both single-entity setups keep ind
     assert.equal(f.find("#badge").closest(".badge-target").hidden,!cfg.lock);
   }
   assert.deepEqual(f.details,Array(3).fill("sensor.shared"));
-  assert.equal(f.target.style.getPropertyValue("--badge-position"),"6%");
+  assert.equal(f.target.style.getPropertyValue("--badge-position"),"6cqi");
   assert(!f.calls.length&&!f.actions.length);
 });
 
