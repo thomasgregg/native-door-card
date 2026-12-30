@@ -40,7 +40,7 @@ Download [native-door-card.js](https://github.com/thomasgregg/native-door-card/r
 Choose **Add card → By card → Native Door Card**, or select a contact or lock under **By entity**. In the visual editor, choose a [door contact](examples/contact.yaml) for door movement, a [lock](examples/lock-only.yaml) for the padlock badge or [both](examples/lock.yaml). Check the live preview, then select **Save**.
 
 <p align="center">
-  <img src="docs/images/editor/overview.webp" width="640" alt="Visual editor overview with a front door contact, lock and four collapsed settings panels beside the closed, locked door preview.">
+  <img src="docs/images/editor/overview.webp?v=439afac4" width="640" alt="Visual editor overview with a front door contact, lock and four collapsed settings panels beside the closed, locked door preview.">
 </p>
 
 <details>
@@ -48,7 +48,7 @@ Choose **Add card → By card → Native Door Card**, or select a contact or loc
 
 Choose the viewing side first, then set the opening direction. The preview updates as you change the door, windows and handle.
 
-<img src="docs/images/editor/appearance.webp" width="680" alt="Appearance settings for door style, color, viewing side, mechanism, swing direction, side windows, hardware and daylight.">
+<img src="docs/images/editor/appearance.webp?v=15f8cd00" width="680" alt="Appearance settings for door style, color, viewing side, mechanism, swing direction, side windows, hardware and daylight.">
 
 </details>
 
@@ -57,7 +57,7 @@ Choose the viewing side first, then set the opening direction. The preview updat
 
 Choose separate actions for the door and the lock badge. This example asks for confirmation before releasing the latch.
 
-<img src="docs/images/editor/interactions.webp" width="380" alt="Interactions with an unlatch button, opening confirmation enabled and one-tap locking.">
+<img src="docs/images/editor/interactions.webp?v=614f0902" width="380" alt="Interactions with an unlatch button, opening confirmation enabled and one-tap locking.">
 
 </details>
 
@@ -66,7 +66,7 @@ Choose separate actions for the door and the lock badge. This example asks for c
 
 Check the detected sensors and choose whether the badge appears only when low, always or never.
 
-<img src="docs/images/editor/batteries.webp" width="380" alt="Battery settings with Only when low selected and both battery sensors detected.">
+<img src="docs/images/editor/batteries.webp?v=7ae62ff6" width="380" alt="Battery settings with Only when low selected and both battery sensors detected.">
 
 </details>
 
@@ -75,7 +75,7 @@ Check the detected sensors and choose whether the badge appears only when low, a
 
 Add a condition for times when you expect the door to be unlocked, such as when someone is home.
 
-<img src="docs/images/editor/lock-badge.webp" width="380" alt="Lock badge settings with Add condition for the unlocked state.">
+<img src="docs/images/editor/lock-badge.webp?v=86f3b37d" width="380" alt="Lock badge settings with Add condition for the unlocked state.">
 
 </details>
 
