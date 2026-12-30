@@ -10,22 +10,17 @@
 
 </div>
 
-**A closed door can still be unlocked.** Native Door Card shows both states together on your Home Assistant dashboard. The door follows your contact sensor as it opens and closes. The lock badge updates independently when you lock or unlock it.
+**A closed door can still be unlocked.** Native Door Card shows both states on your Home Assistant dashboard. The door follows the contact sensor, the padlock shows the lock state, and a separate battery badge tells you when either device needs attention.
 
-Use a contact sensor, a smart lock or both. When a battery runs low, tap the battery badge to see which device needs attention.
-
-With both devices connected, you can set up one-tap locking from the lock badge. A compatible lock or an unlatch button also lets you tap the door to let someone in. Home Assistant asks for confirmation by default.
+Start with a contact sensor, a smart lock or both. With both connected, you can lock a closed door from the padlock badge. If your lock supports latch release or has an unlatch button, you can also tap the door to let someone in. Home Assistant asks for confirmation by default.
 
 Choose the door style, windows, handle and opening direction in the visual editor. The preview updates as you make changes. No YAML required.
 
 <div align="center">
 
-[Setup](#set-up-your-door) · [Batteries](#batteries) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Actions](#interactions) · [YAML](#yaml-reference)
+[Setup](#set-up-your-door) · [Batteries](#batteries) · [Lock states](#lock-states) · [Appearance](#match-your-door) · [Layout and themes](#layout-and-themes) · [Actions](#interactions) · [YAML](#yaml-reference)
 
 </div>
-
-> [!IMPORTANT]
-> **Upgrading from Native Entrance Card?** Install Native Door Card and change `type: custom:entrance-card` to `type: custom:native-door-card` in each dashboard card. Keep your other settings. If you installed the file manually, replace the old JavaScript resource with `/local/native-door-card.js`. Reload the dashboard after saving.
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -35,7 +30,7 @@ Choose the door style, windows, handle and opening direction in the visual edito
 
 Open the link as a Home Assistant administrator. If prompted, connect GitHub and add the repository as a **Dashboard** plugin. Install **Native Door Card** and reload your dashboard.
 
-You can also go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-door-card`. On older installations with HACS, add the same URL as a custom dashboard repository.
+You can also go to **Settings → Marketplace → Add from link** and paste `https://github.com/thomasgregg/native-door-card`.
 
 <details>
 <summary>Manual installation</summary>
@@ -75,37 +70,41 @@ Under **Appearance**, choose a style and switch between inside and outside views
 
 For a contact, choose a binary sensor that reports `on` when open and `off` when closed. A stationary door without a contact gives no information about its physical position.
 
-### Fit a smaller dashboard
-
-On a Sections dashboard, the card starts at six columns with **Fit height to content** enabled. For a compact row of doors, open **Layout**, turn off **Fit height to content** and adjust the sliders down to **2 columns × 1 row**. Both badges scale with the drawing and keep separate tap targets.
-
 ## Batteries
 
-By default, the upper-left badge appears only when a battery is low. The upper-right badge still shows the lock state. In the editor, choose **Batteries → Show battery badge** to change when the battery appears.
+The upper-left badge tracks the door contact and lock batteries. Choose **Batteries → Show battery badge** in the editor.
 
-| Setting | What the badge shows |
+| Setting | What you see |
 | --- | --- |
-| **Only when low** (default) | A warning if either battery is low |
-| **Always** | The lowest available charge in Home Assistant’s battery colors. Device warnings take priority. |
-| **Never** | The badge stays hidden. The editor keeps your sensor choices. |
+| **Only when low** (default) | A warning when either battery is low. The device’s low-battery signal takes priority. If missing or unavailable, the threshold is **20% or less**. |
+| **Always** | The lowest charge among detected batteries. Device warnings take priority. |
+| **Never** | No badge. The editor keeps your sensor choices. |
 
-In the [editor demo](docs/images/battery-badge.gif), the lock has **48%** charge and the contact has **86%**. Neither reports a warning. Selecting **Always** shows an amber battery for the lock. The green padlock still means the door is locked.
+Tap the badge on the dashboard to open **More info**. If two batteries match the setting, choose one from the dialog or the bottom sheet on mobile. The editor preview is display-only.
 
-**On the dashboard**, tap the battery badge to open **More info** for a single battery. If two batteries qualify, choose one from the dialog or the bottom sheet on mobile. **Only when low** lists just the affected batteries. **Always** lists both, with warnings first. The editor preview shows the badge without opening the controls.
+### Battery colors
 
-### How the card finds batteries
+**Always** uses Home Assistant’s percentage thresholds. The examples use the default light theme. Custom themes can change the colors.
 
-The **Door contact battery** and **Lock battery** fields show sensors found on each device. If a battery belongs to another device or several sensors of the same kind match, select one manually. Clear the field to restore automatic detection. Changing the contact or lock clears the battery override for that device.
+| Badge | Reading | Default color |
+| :---: | --- | --- |
+| ![High battery](docs/images/badges/battery-high.svg) | 70% or above | Green |
+| ![Medium battery](docs/images/badges/battery-medium.svg) | Above 20% and below 70% | Amber |
+| ![Low battery](docs/images/badges/battery-low.svg) | 20% or below | Red |
+| ![Device warning](docs/images/badges/battery-alert.svg) | Device reports low battery, even above 20% | Red |
+| ![Normal status](docs/images/badges/battery-neutral.svg) | Device reports no warning and supplies no percentage | Gray |
+| ![Unknown battery](docs/images/badges/battery-unknown.svg) | All detected readings are unknown or unavailable | Gray |
+| ![Battery warning](docs/images/badges/battery-warning.svg) | **Only when low** mode, either battery low | Theme warning color (amber) |
 
-The device’s low-battery signal takes priority. If that signal is unavailable or missing, a valid reading of **20% or less** triggers a warning. A shared sensor appears only once.
+### Battery sensors
 
-In **Always** mode, the default theme shows green at 70% or above, amber above 20% and below 70%, and red at 20% or below. A device warning also shows red. A known battery status without a percentage or warning uses the theme’s neutral color. If all detected readings are unknown, the badge shows a question mark.
+The editor fills **Door contact battery** and **Lock battery** automatically. If several sensors match or the battery belongs to another device, select a sensor manually. Clear the field to restore automatic detection. A shared sensor appears only once.
 
 ## Lock states
 
 <img src="docs/images/lock-states.webp" alt="The same door in the light theme, closed and locked, closed and unlocked, open and unlocked, then closed with the lock unavailable." width="100%">
 
-The examples use the default light theme. Home Assistant supplies the colors and standard icons. The lock and battery badges each use whichever of the theme’s light and dark neutral colors gives the icon more contrast against its background.
+The examples use Home Assistant’s default light theme. Your theme and entity icons may differ.
 
 | Badge | Lock state | What it means |
 | :---: | --- | --- |
@@ -158,7 +157,7 @@ A **grey badge with a question mark** means the lock state is uncertain. A faded
 
 <img src="docs/images/door-styles.webp" alt="Modern with two clear side windows, sage Classic with one frosted window, oak Wood viewed from outside, and blue Glass without side windows." width="100%">
 
-Choose a **Door style** under **Appearance**. To try one of these designs, open its YAML example below and replace the contact and lock entity IDs with your own.
+Choose a **Door style** under **Appearance**. Clear **Door color** to restore the default for that style. To try one of these designs, open its YAML example below and replace the contact and lock entity IDs with your own.
 
 | Design and YAML | Door and windows | Hardware |
 | --- | --- | --- |
@@ -195,8 +194,6 @@ The YAML setting `swing` describes motion relative to the viewer. Changing the v
 
 The four previews show the same door opening into the house. To recreate both views, choose **Opens inward** for each. For the inside view, put the lever on the right and the window on the left. For the outside view, put the pull on the left and the window on the right.
 
-Older cards keep their saved appearance. The editor preserves the legacy `other_handle` value but no longer swaps it with `handle_style`. Clear the door color to restore the default for the selected style.
-
 ### Glass and side windows
 
 From **Inside**, you see the garden and the path through the glass. From **Outside**, you see the hallway. The path and hallway floor share the same gray in daylight and a darker gray at night. The wall stays lighter than the floor. The view stays in place as the door swings. Only the glass has a subtle tint.
@@ -205,13 +202,19 @@ Turn on **Frosted side windows** (`frosted: true`) to blur the windows beside th
 
 <img src="docs/images/side-windows.webp" alt="In daylight, clear and frosted side windows show the garden from inside and the hallway from outside. The glass in the open door stays clear." width="100%">
 
-### Theme and daylight
+## Layout and themes
 
-By default, the light theme shows daytime and the dark theme shows night. Turn on **Appearance → Follow the sun** (`follow_sun: true`) to let `sun.sun` control the scenery independently. You can keep a light dashboard after sunset or a dark dashboard during the day.
+| Setting | Default | How to adjust it |
+| --- | --- | --- |
+| Card size in Sections | Six columns with **Fit height to content** enabled | In **Layout**, turn off **Fit height to content** to set a fixed size down to **2 columns × 1 row**. |
+| Badge colors | Home Assistant’s state colors | Choose a theme to change the palette. Each badge uses the light or dark icon color with better contrast. |
+| Day and night | Day in light mode, night in dark mode | Enable **Appearance → Follow the sun** to switch the scenery at sunrise and sunset independently of the theme. |
+
+Both badges scale with the door and keep separate tap targets, even on a single row.
 
 <img src="docs/images/day-night.webp" alt="The same open and unlocked door in light and dark themes, each with daytime and nighttime scenery." width="100%">
 
-Until the first valid sun reading, the scenery follows the theme. If `sun.sun` later becomes unavailable, the card keeps the last known scenery.
+With **Follow the sun** enabled, the scenery follows the theme until the first valid sun reading. If `sun.sun` later becomes unavailable, the card keeps the last known scenery.
 
 ## Interactions
 
@@ -309,11 +312,7 @@ hold_action:
   navigation_path: /lovelace/security
 ```
 
-Older configurations using `tap: lock.open` continue to target the lock directly. For new cards, use `tap: open` without a `button` for the same behavior.
-
-## Compatibility and troubleshooting
-
-Tested with Home Assistant 2026.12.4. The editor supports English and German and falls back to English for other languages.
+## Troubleshooting
 
 - **Card missing after installation?** Reload the dashboard and check that the JavaScript module appears only once under **Settings → Dashboards → Resources**. If you manage resources in YAML, use the URL shown by the installer.
 - **The lock badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
