@@ -169,3 +169,15 @@ A **hinged** door swings from its edge. A [**pivot** door](examples/mechanisms/p
 ## Credits
 
 The illustration takes inspiration from [Home Assistant’s cover controls](https://github.com/home-assistant/frontend/tree/dev/src/state-control/cover). The editor and badge examples use [Material Design Icons by Pictogrammers](docs/licenses/Pictogrammers.txt) ([Apache 2.0](docs/licenses/Apache-2.0.txt)). The card supports light and dark themes, reduced motion, German and English. It uses English for other languages. [MIT license](LICENSE).
+
+## Upstream contributions
+
+The card opens Home Assistant’s own **More info** dialog. Our fixes to that dialog reach you through Home Assistant updates.
+
+| Pull request | Status | What it means for you |
+| --- | --- | --- |
+| [HACS #17585](https://github.com/hacs/default/pull/17585) | Merged | You can find and install Native Door Card directly from **Settings → Marketplace**. |
+| [Frontend #57338](https://github.com/home-assistant/frontend/pull/57338) | Merged | Closing **More info** while battery statistics load prevents a late response from starting background history updates. |
+| [Frontend #57127](https://github.com/home-assistant/frontend/pull/57127) | Open | Would reopen the lock’s **More info** dialog on reload, even if you dismissed a confirmation first. |
+
+Thank you, [@frenck](https://github.com/frenck), for merging the Marketplace listing and helping people discover the card.
