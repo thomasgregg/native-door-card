@@ -1,5 +1,5 @@
 /**
- * Native Door Card · 2.1.1
+ * Native Door Card · 2.1.2-beta.1
  * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.
@@ -236,6 +236,8 @@ const en = {
   code: "Use the lock controls to enter a code and open the door.",
   failed: "Could not open the door. Check the lock and try again.",
   unavailable: "Unavailable", unknown: "Unknown", door: "Door",
+  starting: "Home Assistant is starting. Not everything may be available yet.",
+  missing: "Entity not found",
   setup: "Select a door contact, a lock or both.",
   tapDoor: "Tap the door",
   contactHelp: "Add a contact to show when the door is open.",
@@ -276,6 +278,8 @@ const de = {
   code: "Öffne die Tür über die Schlossdetails mit Codeeingabe.",
   failed: "Tür konnte nicht geöffnet werden. Bitte das Schloss prüfen.",
   unavailable: "Nicht verfügbar", unknown: "Unbekannt", door: "Tür",
+  starting: "Home Assistant startet. Möglicherweise ist noch nicht alles verfügbar.",
+  missing: "Entität nicht gefunden",
   setup: "Wähle einen Türkontakt, ein Schloss oder beides.",
   tapDoor: "Tür antippen",
   contactHelp: "Mit einem Türkontakt siehst du, ob die Tür offen ist.",
@@ -1046,6 +1050,7 @@ template.innerHTML = `
   .unknown svg { opacity:.4 }
   [hidden] { display:none !important }
 </style>
+<hui-warning id="entityWarning" hidden></hui-warning>
 <ha-card>
   <div id="door" role="button"><ha-ripple></ha-ripple></div>
   <div class="card-content"><div class="surface"><div class="picture">
@@ -1089,6 +1094,17 @@ function updateBadgeContrast({ badgePalette, badge, batteryBadge }) {
   });
 }
 
+// Match Core's lock/icons.json without waiting for frontend/get_icons on reconnect.
+function lockIcon(state, override) {
+  if (state === "unknown" || state === "unavailable") return "mdi:lock-question";
+  if (override) return override;
+  if (state === "locked") return "mdi:lock";
+  if (state === "unlocked" || state === "open") return "mdi:lock-open-variant";
+  if (MOVING.has(state)) return "mdi:lock-clock";
+  if (state === "jammed") return "mdi:lock-alert";
+  return "mdi:lock-question";
+}
+
 function lockColor(lock) {
   if (!CONFIRMED.has(lock) && !MOVING.has(lock) && lock !== "jammed" && lock !== "open") {
     return "var(--state-unavailable-color)";
@@ -1127,6 +1143,9 @@ function readState(hass, config) {
   const button = state(config.button);
   const known = contact === "on" || contact === "off";
   const lockObj = config.lock ? hass.states?.[config.lock] : undefined;
+  const primary = config.contact || config.lock;
+  const missing = !!primary && !hass.states?.[primary];
+  const icon = lockIcon(lock, hass.entities?.[config.lock]?.icon || lockObj?.attributes?.icon);
   // Choose by configuration, never by availability. No automatic retry.
   const protectedLock = config.tap === "open" && needsCode(lockObj);
   const available = config.tap === "open" && !protectedLock &&
@@ -1134,7 +1153,7 @@ function readState(hass, config) {
   const canPress = online && contact === "off" && CONFIRMED.has(lock) && available;
   const canLock = online && !!config.contact && !!config.lock && contact === "off" &&
     lock === "unlocked" && config.badge_action.action === "lock";
-  return { contact, lock, lockObj, button, known, online, canPress, protectedLock, canLock };
+  return { contact, lock, lockObj, icon, missing, button, known, online, canPress, protectedLock, canLock };
 }
 
 class NativeDoorCard extends HTMLElement {
@@ -1404,7 +1423,7 @@ class NativeDoorCard extends HTMLElement {
   // timers or template evaluation. Only a current, error-free true can mute red.
   _syncBadgeWatch(live) {
     const { connection, user } = this._hass;
-    const rule = live.online && live.lock === "unlocked" && this._badgeRule;
+    const rule = live.online && !live.missing && live.lock === "unlocked" && this._badgeRule;
     if (!rule || !connection?.subscribeMessage) {
       this._stopBadgeWatch();
       return;
@@ -1457,7 +1476,7 @@ class NativeDoorCard extends HTMLElement {
     this._bound = true;
   }
   _interactive() {
-    return this.isConnected && !!(this._config?.contact || this._config?.lock) &&
+    return this.isConnected && !this._card.hidden && !!(this._config?.contact || this._config?.lock) &&
       connected(this._hass) && !this._inPicker && !this.preview && !this.editMode;
   }
   _toast(message) { emit(this, "hass-notification", { message }); }
@@ -1548,13 +1567,26 @@ class NativeDoorCard extends HTMLElement {
     const hass = this._hass, cfg = this._config, t = language(hass);
     if (!this._parts.setup.hidden) this._parts.setup.textContent = t.setup;
     const live = readState(hass, cfg);
-    this._renderBatteries(t, live.online);
-    if (this._badgeRule || this._badgeWatch) this._syncBadgeWatch(live);
-    const neutral = this._badgeWatch?.neutral === true;
     // Keep only the presentation across reconnects. Actions always read live HA state.
     if (live.online) this._display = live;
     const s = live.online || !this._display ? live :
       { ...this._display, online: false, canPress: false, canLock: false };
+    // Like HA's Tile card, distinguish an absent entity from an unavailable state.
+    const warning = this._parts.entityWarning;
+    if (this._card.hidden !== s.missing) {
+      this._card.hidden = s.missing;
+      warning.hidden = !s.missing;
+    }
+    if (s.missing) {
+      const starting = hass.config?.state === "NOT_RUNNING";
+      const message = starting
+        ? hass.localize?.("ui.panel.lovelace.warning.starting") || t.starting
+        : hass.localize?.("ui.card.common.entity_not_found") || t.missing;
+      if (warning.textContent !== message) warning.textContent = message;
+    }
+    this._renderBatteries(t, live.online && !s.missing);
+    if (this._badgeRule || this._badgeWatch) this._syncBadgeWatch(live);
+    const neutral = this._badgeWatch?.neutral === true;
     if (!this._interactive()) this._pending = undefined;
     const pending = this._pending;
     if (pending && (this._busy() || !s.canPress || s.lock !== pending.state.lock || s.button !== pending.state.button)) {
@@ -1587,7 +1619,7 @@ class NativeDoorCard extends HTMLElement {
     const night = this._night ?? dark;
     const name = s.lockObj?.attributes?.friendly_name || t.door;
     const interactive = this._interactive();
-    const key = [s.contact, s.lock, s.lockObj?.attributes?.icon, s.button, s.online, s.canPress,
+    const key = [s.missing, s.contact, s.lock, s.icon, s.button, s.online, s.canPress,
       s.protectedLock, code, command, this._warning, neutral, dark, night, name, hass.language, t.door, interactive].join("|");
     if (key === this._last) return;
     this._last = key;
@@ -1600,7 +1632,7 @@ class NativeDoorCard extends HTMLElement {
     const icon = badge.querySelector("ha-state-icon");
     icon.stateObj = s.lockObj;
     icon.icon = this._warning ? "mdi:lock-alert" : conflict || locking ? "mdi:lock-clock" :
-      s.lock === "unknown" || s.lock === "unavailable" ? "mdi:lock-question" : undefined;
+      s.icon;
     badge.style.setProperty("--status", this._warning ? "var(--warning-color)" :
       conflict || locking ? "var(--disabled-color)" :
       neutral ? "var(--state-inactive-color)" : lockColor(s.lock));

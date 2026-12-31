@@ -29,13 +29,16 @@ import './components/ha-form/ha-form';
 import './components/ha-form/ha-form-expandable';
 import './components/ha-icon-button';
 import './components/ha-state-icon';
+import {createEntityNotFoundWarning} from './panels/lovelace/components/hui-warning';
+import {STATE_NOT_RUNNING} from 'home-assistant-js-websocket';
+Object.assign(window,{createEntityNotFoundWarning,STATE_NOT_RUNNING});
 import './components/ha-ripple';
 import './panels/lovelace/common/directives/action-handler-directive';
 import {handleAction} from './panels/lovelace/common/handle-action';
 window.handleAction=handleAction;
 `;
 const bundle=await esbuild.build({stdin:{contents:src,resolveDir:root+'/src',loader:'ts'},bundle:true,tsconfig:root+'/tsconfig.json',format:'iife',target:'es2022',write:false,conditions:['ha-source'],logLimit:5,
-define:{__HASS_URL__:'null',__STATIC_PATH__:'"/static/"',__DEV__:'false',__DEMO__:'false',__BUILD__:'"latest"',__VERSION__:'"2026.12"'},
+define:{__BACKWARDS_COMPAT__:'false',__HASS_URL__:'null',__STATIC_PATH__:'"/static/"',__DEV__:'false',__DEMO__:'false',__BUILD__:'"latest"',__VERSION__:'"2026.12"'},
 plugins:[{name:'no-split',setup(build){
  // jsdom has no IndexedDB. Keep HA's actual icon lookup and SVG rendering.
  build.onResolve({filter:/^idb-keyval$/},args=>args.importer.endsWith("/data/iconsets.ts")?
@@ -125,7 +128,7 @@ assert(stateIcon.shadowRoot);
 assert.equal(stateIcon.stateObj,hass.states[cfg.lock]);
 // Check the actual HA icon path, including recovery of an entity icon override.
 const originalLock=hass.states[cfg.lock];
-const badgePath=()=>stateIcon.shadowRoot.querySelector("ha-icon")?.shadowRoot
+const badgePath=(el=stateIcon)=>el.shadowRoot.querySelector("ha-icon")?.shadowRoot
   .querySelector("ha-svg-icon")?.shadowRoot.querySelector("path")?.getAttribute("d");
 assert(mdi.mdiLockQuestion);
 for(const state of ["unavailable","unknown",null,"unlocked"]){
@@ -135,10 +138,62 @@ for(const state of ["unavailable","unknown",null,"unlocked"]){
   assert.equal(badgePath(),state==="unlocked"?mdi.mdiLockOpenVariant:mdi.mdiLockQuestion);
 }
 hass.states[cfg.lock]=originalLock;card.hass=hass;await delay();
-assert.equal(stateIcon.icon,undefined);
+assert.equal(badgePath(),mdi.mdiLock);
 assert.equal(stateIcon.stateObj,originalLock);
 assert.equal(calls.length,0);
 console.log("HA lock question SVG, missing entity and icon recovery OK");
+
+// Give both the door and an unmodified HA state icon the same live contexts.
+// The control proves that the delayed and rejected lookup really takes place.
+{
+  const requests=[];
+  let rejectIcons;
+  const pending=new Promise((_,reject)=>{rejectIcons=reject});
+  const boot={...hass,states:{},user:{...hass.user,is_admin:true},
+    config:{...hass.config,components:["lock"],state:w.STATE_NOT_RUNNING},
+    connection:{connected:true,sendMessagePromise(msg){requests.push(msg);return pending}}};
+  providers.set(w.contexts.configContext,boot);
+  providers.set(w.contexts.connectionContext,boot);
+  const restart=d.createElement("native-door-card");
+  restart.setConfig(cfg);restart.hass=boot;d.body.append(restart);
+  const panel=restart.shadowRoot.querySelector("ha-card");
+  const warning=restart.shadowRoot.querySelector("hui-warning");
+  const lock=restart.shadowRoot.querySelector("#badge ha-state-icon");
+  await delay();
+  const errorCard=warning.shadowRoot.querySelector("hui-error-card");
+  assert.equal(errorCard.severity,"warning");
+  assert(errorCard.shadowRoot.querySelector("ha-card.warning"));
+  for(const state of [w.STATE_NOT_RUNNING,"RUNNING",w.STATE_NOT_RUNNING]){
+    boot.config.state=state;restart.hass=boot;
+    assert(panel.hidden && !warning.hidden);
+    assert.equal(warning.textContent,w.createEntityNotFoundWarning(boot.localize,boot.config));
+  }
+  boot.states[cfg.contact]=hass.states[cfg.contact];restart.hass=boot;await delay();
+  assert(!panel.hidden && warning.hidden);
+  assert.equal(badgePath(lock),mdi.mdiLockQuestion);
+  const control=d.createElement("ha-state-icon");
+  control.stateObj={...originalLock,state:"unlocked"};
+  d.body.append(control);
+  boot.states[cfg.lock]=control.stateObj;restart.hass=boot;await delay();
+  assert.deepEqual(requests.map(m=>[m.type,m.category]),[["frontend/get_icons","entity_component"]]);
+  assert.equal(badgePath(control),undefined);
+  assert.equal(badgePath(lock),mdi.mdiLockOpenVariant);
+  rejectIcons(new Error("simulated reconnect during icon lookup"));
+  await delay();
+  assert.equal(badgePath(lock),mdi.mdiLockOpenVariant);
+  boot.config.state="RUNNING";
+  for(const [state,path] of [["locked",mdi.mdiLock],["unlocking",mdi.mdiLockClock],
+    ["jammed",mdi.mdiLockAlert],["unavailable",mdi.mdiLockQuestion],["unlocked",mdi.mdiLockOpenVariant]]){
+    boot.states[cfg.lock]={...originalLock,state};restart.hass=boot;await delay();
+    assert.equal(badgePath(lock),path,state);
+  }
+  assert.equal(requests.length,1);
+  assert.equal(calls.length,0);
+  control.remove();restart.remove();
+  providers.delete(w.contexts.connectionContext);
+  providers.set(w.contexts.configContext,hass);
+  console.log("HA native restart warning and lock SVGs during delayed and rejected icon lookup OK");
+}
 card.preview=true;await delay();
 assert(badge.inert);assert(!badge.disabled);
 assert(!badge.shadowRoot.querySelector("ha-button").disabled);
@@ -376,7 +431,7 @@ pressBadge("mousedown");pressBadge("click");await delay();
 assert.deepEqual(JSON.parse(JSON.stringify(calls[2])),["lock","lock",{},{entity_id:third}]);
 assert.equal(stateIcon.icon,"mdi:lock-clock");
 hass.states[third].state="locked";card.hass=hass;
-assert.equal(stateIcon.icon,undefined);
+assert.equal(stateIcon.icon,"mdi:lock");
 assert.equal(stateIcon.stateObj.state,"locked");
 const touchLock="lock.touch";
 hass.states[touchLock]={entity_id:touchLock,state:"unlocked",attributes:{}};

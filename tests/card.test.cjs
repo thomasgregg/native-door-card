@@ -46,7 +46,7 @@ function fixture(t, options = {}) {
     for (const [k,v] of Object.entries({contact,lock,button})) if(v!==undefined)hass.states[config[k]].state=v;
     card.hass=hass;
   };
-  const icon=()=>find("#badge ha-state-icon").icon ?? find("#badge ha-state-icon").stateObj.state;
+  const icon=()=>find("#badge ha-state-icon").icon;
   const face=()=>find("#face").getAttribute("d");
   return {w,d,card,hass,find,add,gesture,tap,confirm,update,icon,face,actions,calls,toasts,event,advance};
 }
@@ -68,13 +68,13 @@ test("the picker, editor and Marketplace use only the Native Door Card identity"
 test("all four states and warning delay with no optimistic animation",t=>{
   const {face,icon,update,advance}=fixture(t);
   const closed=face();
-  assert.equal(icon(),"locked");
-  update("off","unlocked");assert.equal(icon(),"unlocked");assert.equal(face(),closed);
+  assert.equal(icon(),"mdi:lock");
+  update("off","unlocked");assert.equal(icon(),"mdi:lock-open-variant");assert.equal(face(),closed);
   update("on");const open=face();assert.notEqual(open,closed);
   update("on","locked");advance(2999);assert.equal(icon(),"mdi:lock-clock");
-  update("off");advance(100);assert.equal(icon(),"locked");
+  update("off");advance(100);assert.equal(icon(),"mdi:lock");
   update("on");advance(3000);assert.equal(icon(),"mdi:lock-alert");assert.equal(face(),open);
-  update("on","unlocked");assert.equal(icon(),"unlocked");
+  update("on","unlocked");assert.equal(icon(),"mdi:lock-open-variant");
 });
 
 test("press only after HA confirms the exact request, once, and only on the configured button",async t=>{
@@ -137,7 +137,7 @@ test("fast reversal, dark mode and unknown contact",t=>{
   hass.themes.darkMode=true;update("unknown");assert(find("ha-card").classList.contains("dark"));
   assert.equal(find("#notice"),null);
   update("on","locked");card.remove();advance(4000);
-  assert.equal(find("#badge ha-state-icon").icon ?? find("#badge ha-state-icon").stateObj.state,"mdi:lock-clock");
+  assert.equal(find("#badge ha-state-icon").icon,"mdi:lock-clock");
 });
 test("native editor preserves layout, visibility and clears removed fields",t=>{
   const {card,hass,d,event}=fixture(t);
@@ -357,12 +357,80 @@ test("HA action defaults restore more-info without changing the open confirmatio
   assert(!("hold_action" in saved));assert.equal(saved.confirm,false);
 });
 
+test("a missing primary entity follows HA startup and running warnings even without a state change",t=>{
+  for(const cfg of [config,{contact:config.contact},{lock:config.lock}]){
+    const f=fixture(t);
+    const primary=cfg.contact || cfg.lock;
+    f.hass.config={state:"NOT_RUNNING"};
+    f.hass.localize=key=>f.hass.language+" "+key;
+    const entity=f.hass.states[primary];
+    delete f.hass.states[primary];
+    f.card.setConfig(cfg);
+    const warning=f.find("hui-warning"), card=f.find("ha-card");
+    assert(card.hidden && !warning.hidden);
+    assert.equal(warning.textContent,"de ui.panel.lovelace.warning.starting");
+    f.hass.config.state="RUNNING";f.update();
+    assert.equal(warning.textContent,"de ui.card.common.entity_not_found");
+    f.hass.language="fr";f.update();
+    assert.equal(warning.textContent,"fr ui.card.common.entity_not_found");
+    f.hass.states[primary]=entity;
+    for(const state of ["unavailable","unknown",cfg.contact?"on":"unlocked"]){
+      entity.state=state;f.update();
+      assert(!card.hidden && warning.hidden);
+      if(cfg.contact) assert.equal(card.classList.contains("unknown"),state!=="on");
+      else assert.equal(f.icon(),state==="unlocked"?"mdi:lock-open-variant":"mdi:lock-question");
+    }
+    delete f.hass.states[primary];f.update();
+    assert(card.hidden && !warning.hidden);
+    f.card.setConfig({});
+    assert(!card.hidden && warning.hidden && !f.find("#setup").hidden);
+  }
+});
+
+test("reconnect discards confirmations, blocks hidden controls and recovers when the contact returns first",t=>{
+  const f=fixture(t,{badge_action:{action:"lock"}});
+  f.update("off","unlocked");f.tap();
+  const request=f.actions[0].tap_action, states=f.hass.states;
+  f.hass.config={state:"NOT_RUNNING"};
+  f.hass.states={};f.update();
+  assert(f.find("ha-card").hidden);
+  assert(f.find("#door").inert && f.find("ha-icon-button").inert);
+  f.tap();f.gesture("hold");f.find("ha-icon-button").click();
+  f.gesture("hold",f.find("ha-icon-button"));
+  assert.equal(f.actions.length,1);
+  f.hass.states[config.contact]=states[config.contact];f.update();
+  assert(!f.find("ha-card").hidden);
+  assert(f.find("hui-warning").hidden);
+  assert.equal(f.icon(),"mdi:lock-question");
+  f.tap();f.find("ha-icon-button").click();
+  f.hass.states=states;f.update();f.confirm(request);
+  assert.equal(f.icon(),"mdi:lock-open-variant");
+  assert.equal(f.calls.length,0);assert.equal(f.actions.length,1);
+  f.tap();assert.equal(f.actions.length,2);
+});
+
+test("user icon overrides update without a state change and never mask unknown or conflicting states",t=>{
+  const f=fixture(t);
+  const attrs=f.hass.states[config.lock].attributes;
+  attrs.icon="mdi:key";f.update();
+  assert.equal(f.icon(),"mdi:key");
+  f.hass.entities={[config.lock]:{icon:"mdi:shield-lock"}};f.update();
+  assert.equal(f.icon(),"mdi:shield-lock");
+  f.update("on","locked");assert.equal(f.icon(),"mdi:lock-clock");
+  f.advance(3000);assert.equal(f.icon(),"mdi:lock-alert");
+  f.update("off","unavailable");assert.equal(f.icon(),"mdi:lock-question");
+  f.update("off","unlocked");assert.equal(f.icon(),"mdi:shield-lock");
+  delete f.hass.entities[config.lock].icon;f.update();assert.equal(f.icon(),"mdi:key");
+  delete attrs.icon;f.update();assert.equal(f.icon(),"mdi:lock-open-variant");
+  assert.match(f.find("#badge").style.getPropertyValue("--status"),/state-lock-unlocked/);
+});
+
 test("a disconnect keeps the last image, blocks actions and discards a pending confirmation",t=>{
   const {hass,card,tap,confirm,actions,calls,find,face,icon,update}=fixture(t);
   tap();const action=actions[0].tap_action;
   const states=hass.states, closed=face();
   hass.connection.connected=false;hass.states={};card.hass=hass;
-  assert.equal(face(),closed);assert.equal(icon(),"locked");
+  assert.equal(face(),closed);assert.equal(icon(),"mdi:lock");
   assert(!find("ha-card").classList.contains("unknown"));
   assert(find("ha-icon-button").inert);assert(find("#door").inert);
   tap();find("ha-icon-button").click();assert.equal(actions.length,1);
@@ -370,7 +438,7 @@ test("a disconnect keeps the last image, blocks actions and discards a pending c
   confirm(action);assert.equal(calls.length,0);
   update("on","unlocked");const opened=face();assert.notEqual(opened,closed);
   hass.connected=false;hass.states={};card.hass=hass;
-  assert.equal(face(),opened);assert.equal(icon(),"unlocked");
+  assert.equal(face(),opened);assert.equal(icon(),"mdi:lock-open-variant");
   hass.connected=true;hass.states=states;update("off","unknown");
   assert.equal(face(),closed);assert.equal(icon(),"mdi:lock-question");
   assert(!find("ha-card").classList.contains("unknown"));
@@ -645,7 +713,7 @@ test("badge sends a lock-only command and never predicts a locked state",async t
   assert.equal(f.icon(),"mdi:lock-clock");assert.equal(f.face(),closed);
   assert.doesNotMatch(f.find("#door").title,/Öffnen angefordert/);
   assert.match(f.find("#badge").style.getPropertyValue("--status"),/disabled/);
-  f.update("off","locked");assert.equal(f.icon(),"locked");
+  f.update("off","locked");assert.equal(f.icon(),"mdi:lock");
   await new Promise(setImmediate);f.advance(6000);badge.click();
   assert.equal(f.calls.length,1);assert.equal(f.actions.length,0);
 });
@@ -690,7 +758,7 @@ test("shared lock interlock invalidates pending opening confirmations on all cop
   f.find("ha-icon-button").click();f.tap();
   assert.equal(f.calls.length,1);assert.equal(f.actions.length,1);
   await new Promise(setImmediate);f.advance(5500);
-  assert.equal(f.icon(),"unlocked");f.confirm(request);assert.equal(f.calls.length,1);
+  assert.equal(f.icon(),"mdi:lock-open-variant");f.confirm(request);assert.equal(f.calls.length,1);
   f.tap();f.confirm();other.shadowRoot.querySelector("ha-icon-button").click();
   assert.deepEqual(f.calls.map(c=>c[1]),["lock","press"]);
 });
@@ -698,7 +766,7 @@ test("direct lock works without an opener, and failures release the interlock",a
   const f=fixture(t,{...directBadge,button:undefined});f.update("off","unlocked");
   f.hass.callService=async(...args)=>{f.calls.push(args);throw Error("denied")};
   f.find("ha-icon-button").click();await new Promise(setImmediate);
-  assert.match(f.toasts.at(-1),/nicht abgeschlossen/);assert.equal(f.icon(),"unlocked");
+  assert.match(f.toasts.at(-1),/nicht abgeschlossen/);assert.equal(f.icon(),"mdi:lock-open-variant");
   f.find("ha-icon-button").click();await new Promise(setImmediate);
   assert.deepEqual(f.calls.map(c=>c[1]),["lock","lock"]);
 });
@@ -1342,7 +1410,11 @@ test("lock alone is static and routes door and badge to HA for every lock state"
   for (const state of ["locked","unlocking","unlocked","opening","open","locking","jammed","unknown","unavailable"]) {
     f.update("on",state);f.advance(3100);
     assert.equal(f.face(),still);
-    assert.equal(f.icon(),["unknown","unavailable"].includes(state)?"mdi:lock-question":state);
+    assert.equal(f.icon(),{
+      locked:"mdi:lock",unlocked:"mdi:lock-open-variant",open:"mdi:lock-open-variant",
+      locking:"mdi:lock-clock",unlocking:"mdi:lock-clock",opening:"mdi:lock-clock",
+      jammed:"mdi:lock-alert",unknown:"mdi:lock-question",unavailable:"mdi:lock-question"
+    }[state]);
     assert.doesNotMatch(f.find("#door").title,/Offen|Geschlossen|Türkontakt|offen/);
     const n=f.actions.length;
     f.tap();f.gesture("hold");f.find("ha-icon-button").click();
@@ -1541,7 +1613,7 @@ test("unknown, unavailable and missing locks use the neutral question badge unti
     f.tap();button.click();
     f.hass.states[config.lock]=lock;
     f.update("off","locked");
-    assert.equal(f.icon(),"locked");
+    assert.equal(f.icon(),"mdi:lock");
     assert.match(badge.style.getPropertyValue("--status"),/state-lock-locked-color/);
   }
   assert.equal(f.actions.length,0);assert.equal(f.calls.length,0);
@@ -1553,8 +1625,8 @@ test("lock outage clears conflict warnings and does not confuse a missing contac
   f.update("on","unavailable");assert.equal(f.icon(),"mdi:lock-question");
   f.update("on","locked");assert.equal(f.icon(),"mdi:lock-clock");
   f.update("on","unknown");f.advance(3100);assert.equal(f.icon(),"mdi:lock-question");
-  f.update("unavailable","unlocked");assert.equal(f.icon(),"unlocked");
-  f.update("unknown","locked");assert.equal(f.icon(),"locked");
+  f.update("unavailable","unlocked");assert.equal(f.icon(),"mdi:lock-open-variant");
+  f.update("unknown","locked");assert.equal(f.icon(),"mdi:lock");
   f.card.setConfig({contact:config.contact});assert(f.find(".badge-target").hidden);
   assert.equal(f.calls.length,0);
 });
@@ -1682,7 +1754,7 @@ test("the native condition subscription only changes the unlocked color, never c
   for(const msg of [{result:false},{result:"true"},{},{result:true,error:"invalid"},
     {result:true,template_errors:["undefined variable"]}]){
     sub.send({result:true});assert.equal(status(),"var(--state-inactive-color)");
-    assert.equal(f.icon(),"unlocked");assert.equal(badge.label,label);
+    assert.equal(f.icon(),"mdi:lock-open-variant");assert.equal(badge.label,label);
     assert.equal(badge.inert,false);
     sub.send(msg);assert.match(status(),/state-lock-unlocked/);
   }
@@ -2042,6 +2114,41 @@ test("early taps wait for the native More Info components once and never open a 
     f.card.hass=undefined;assert(f.target.hidden);assert(!f.find("ha-adaptive-dialog"));
     f.refresh();assert(!f.target.hidden);
   }
+});
+
+test("lock-first recovery restores the current theme and battery and waits for fresh badge conditions",t=>{
+  const f=batteryFixture(t);
+  f.d.head.append(f.find("style").cloneNode(true));
+  const panel=f.find("ha-card"), warning=f.find("hui-warning"), badge=f.find("#badge");
+  const contact=f.hass.states[config.contact], subscriptions=[];
+  f.hass.connection.subscribeMessage=async send=>{subscriptions.push(send);return ()=>{}};
+  f.hass.config={state:"NOT_RUNNING"};
+  f.card.setConfig({...config,neutral_conditions:neutralRules});
+  f.add("sensor.level","5");
+  f.update("off","unlocked");
+  for(const dark of [true,false]){
+    const previous=subscriptions.at(-1), count=subscriptions.length;
+    previous({result:true});
+    assert.equal(badge.style.getPropertyValue("--status"),"var(--state-inactive-color)");
+    delete f.hass.states[config.contact];
+    f.hass.themes.darkMode=dark;
+    f.d.documentElement.style.setProperty("--state-lock-unlocked-color",dark?"#551414":"#ffaaaa");
+    f.refresh();f.advance(17);
+    assert(panel.hidden && !warning.hidden && f.target.hidden);
+    assert.equal(f.w.getComputedStyle(panel).display,"none");
+    assert.equal(subscriptions.length,count);
+    f.button.click();assert.equal(f.details.length,0);
+    f.hass.states[config.contact]=contact;f.refresh();f.advance(17);
+    previous({result:true});
+    assert(!panel.hidden && warning.hidden && !f.target.hidden);
+    assert.equal(f.w.getComputedStyle(warning).display,"none");
+    assert.equal(subscriptions.length,count+1);
+    assert.equal(panel.classList.contains("dark"),dark);
+    assert.equal(badge.classList.contains("light-icon"),dark);
+    assert.equal(f.icon(),"mdi:lock-open-variant");
+    assert.match(badge.style.getPropertyValue("--status"),/state-lock-unlocked/);
+  }
+  assert(!f.actions.length && !f.calls.length);
 });
 
 test("badge icons track scoped theme changes independently without new sensor states",async t=>{
