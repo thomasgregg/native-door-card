@@ -1,0 +1,42 @@
+name: Publish Native Door Card 2.1.2
+on:
+  push:
+    branches: ['release/2.1.2']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'thomasgregg/native-door-card' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the tested asset and publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: thomasgregg/native-door-card
+          RELEASE_SHA: 08c7ee8bc5e2de2cb8844301d1a796d885834d21
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/native-door-card.js?ref=$RELEASE_SHA" > native-door-card.js
+          echo '9dd2e2b637b64583fd4a4c1b62fde6311856f411743ae46545e282ecf7b694e5  native-door-card.js' | sha256sum -c -
+          cat > notes.md <<'END_NOTES'
+          If you’ve ever had to refresh your dashboard to turn an empty red circle back into a padlock, this update is for you. The padlock now appears as soon as your lock reports its state.
+          
+          While Home Assistant is starting, the card shows the same startup warning as the built-in cards until your door contact appears. If the contact comes back first, you can already see whether the door is open or closed. The badge updates separately.
+          
+          | ![Gray padlock with a question mark](https://raw.githubusercontent.com/thomasgregg/native-door-card/08c7ee8bc5e2de2cb8844301d1a796d885834d21/docs/images/badges/unknown.svg) | ![Red open padlock](https://raw.githubusercontent.com/thomasgregg/native-door-card/08c7ee8bc5e2de2cb8844301d1a796d885834d21/docs/images/badges/unlocked.svg) | ![Green closed padlock](https://raw.githubusercontent.com/thomasgregg/native-door-card/08c7ee8bc5e2de2cb8844301d1a796d885834d21/docs/images/badges/locked.svg) |
+          | :---: | :---: | :---: |
+          | Waiting for the lock | Unlocked | Locked |
+          
+          A faded door means the contact has no current reading. Even if the drawing looks closed, the door’s position is still unknown.
+          
+          [What the badges mean](https://github.com/thomasgregg/native-door-card#lock-states) · [Full changelog](https://github.com/thomasgregg/native-door-card/compare/v2.1.1...v2.1.2)
+          
+          ---
+          
+          **Is Native Door Card useful on your dashboard?** Would you give it a [⭐ on GitHub](https://github.com/thomasgregg/native-door-card)? It helps other Home Assistant users find the card.
+          END_NOTES
+          gh release create v2.1.2 native-door-card.js --target "$RELEASE_SHA" --latest --title 'A clear lock status after a restart' --notes-file notes.md
