@@ -1,5 +1,5 @@
 /**
- * Native Door Card · 2.1.2-beta.1
+ * Native Door Card · 2.1.2
  * https://github.com/thomasgregg/native-door-card
  * A self-contained Home Assistant dashboard resource.
  * The contact controls the door. The lock controls the badge.

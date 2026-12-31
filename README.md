@@ -91,7 +91,9 @@ Add a condition for times when you expect the door to be unlocked, such as when 
 | ![Waiting](docs/images/badges/waiting.svg) | Waiting | A lock request is pending or the contact reports open while the lock reports locked. |
 | ![Warning](docs/images/badges/warning.svg) | Conflicting readings | The door has reported open and locked for three seconds. Check both devices. |
 | ![Jammed](docs/images/badges/jammed.svg) | Jammed | Check the lock mechanism. |
-| ![Unknown](docs/images/badges/unknown.svg) | Unknown or unavailable | Home Assistant has no current lock state. A faded door indicates a missing contact reading. |
+| ![Unknown](docs/images/badges/unknown.svg) | Unknown or unavailable | Home Assistant has no current lock state. |
+
+**After a restart**, the card shows Home Assistant’s startup warning while it waits for the door contact to appear. If you use only a lock, it waits for the lock instead. A faded door means the contact is **Unknown** or **Unavailable**. Its position is unconfirmed, even though the drawing looks closed.
 
 Prefer a gray padlock when someone is home? Add a condition under **Lock badge**. Only the unlocked color changes. [See condition examples](docs/configuration.md#when-an-unlocked-door-is-expected).
 

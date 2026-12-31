@@ -144,6 +144,8 @@ Changing the lock in the editor clears the previous unlatch button and its confi
 ## Troubleshooting
 
 - **Card missing after installation?** Reload the dashboard and check that the JavaScript module appears only once under **Settings → Dashboards → Resources**. If you manage resources in YAML, use the URL shown by the installer.
+- **Entity not found after startup?** Check the selected door contact under **Settings → Devices & services → Entities**. If you use only a lock, check that entity instead.
+- **Faded door or gray question mark?** A faded door means the contact has no current reading. A question mark on the padlock means the lock state is unknown or unavailable. Each updates independently as readings return.
 - **The lock badge changes but the door stays still?** Check that a door contact is selected. In **Developer tools → States**, verify that it reports `on` when open and `off` when closed.
 - **No battery badge?** Try **Batteries → Show battery badge → Always**. If the fields are empty, choose a battery percentage sensor or a low-battery binary sensor. Without a matching sensor the badge stays hidden.
 - **Cannot release the latch?** Check the contact and lock states, then verify that the lock supports `lock.open` or select an unlatch button. If a PIN is required, use the Home Assistant lock controls.
